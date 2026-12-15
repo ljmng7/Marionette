@@ -272,7 +272,8 @@ public final class SessionUIState {
     /// full screen, at the window's size; that is not the user's choice and is not kept.
     public internal(set) var isWindowed = false
     /// Whether the remote display fills its window now, with no title bar.
-    public var showsFullScreen: Bool { isWindowed || isFullScreen }
+    /// The session is always shown full screen: there is no title bar to go back to.
+    public var showsFullScreen: Bool { true }
     /// The control strip is folded into its handle.
     public internal(set) var areControlsCollapsed: Bool
     /// The handle of a collapsed control strip is showing. It goes away by itself after a while and
@@ -290,9 +291,11 @@ public final class SessionUIState {
 
     init(preferences: SessionPreferences) {
         inputMode = preferences.inputMode
-        inputPanel = preferences.inputPanel
+        // Every session opens with nothing up over the picture.
+        inputPanel = .hidden
         isFullScreen = preferences.isFullScreen
-        areControlsCollapsed = preferences.areControlsCollapsed
+        // Every session starts with the controls folded away.
+        areControlsCollapsed = true
         accessoryPage = preferences.accessoryPage
         viewport.setMode(preferences.zoomMode)
         zoomMode = viewport.mode

@@ -93,7 +93,7 @@ struct ControlStrip: View {
 
     private func alignment(collapsed: Bool, vertical: Bool) -> Alignment {
         if vertical { return barEdge == .leading ? .bottomLeading : .bottomTrailing }
-        return collapsed ? .trailing : .center
+        return .trailing
     }
 
     /// As a column, the strip is centred in the side strip the system reserves for its bar. Across
@@ -146,11 +146,6 @@ struct ControlStrip: View {
                 .accessibilityIdentifier("scale-to-fit")
             StripDivider(vertical: vertical)
             moreMenu
-            // In a window there is no leaving full screen: the session is the window.
-            if ui.isFullScreen && !ui.isWindowed {
-                item("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left") { setFullScreen(false) }
-                    .accessibilityIdentifier("exit-full-screen")
-            }
         }
         .padding(vertical ? .vertical : .horizontal, 6)
         .glassEffect(.regular, in: .capsule)
@@ -218,14 +213,6 @@ struct ControlStrip: View {
         case .deckKeyboard: "command.square"
         case .systemKeyboard: "keyboard"
         case .hidden: "keyboard.chevron.compact.down"
-        }
-    }
-
-    private func setFullScreen(_ fullScreen: Bool) {
-        if reduceMotion {
-            session.setFullScreen(fullScreen)
-        } else {
-            withAnimation(.smooth) { session.setFullScreen(fullScreen) }
         }
     }
 

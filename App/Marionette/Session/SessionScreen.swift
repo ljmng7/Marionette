@@ -143,18 +143,6 @@ struct SessionScreen: View {
                     .accessibilityIdentifier("close-session")
             }
         }
-        if showsRemoteDisplay {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") {
-                    if reduceMotion {
-                        session.setFullScreen(true)
-                    } else {
-                        withAnimation(.smooth) { session.setFullScreen(true) }
-                    }
-                }
-                .accessibilityIdentifier("enter-full-screen")
-            }
-        }
     }
 
     /// What the title's menu says about the connection.

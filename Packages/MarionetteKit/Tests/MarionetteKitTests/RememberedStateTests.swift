@@ -15,7 +15,7 @@ import Testing
         #expect(!model.uiState.isKeyboardRequested)
         #expect(model.uiState.deckSurface == nil)
         #expect(!model.uiState.isFullScreen)
-        #expect(!model.uiState.areControlsCollapsed)
+        #expect(model.uiState.areControlsCollapsed)
         #expect(model.uiState.inputMode == .touch)
     }
 
@@ -60,7 +60,8 @@ import Testing
         first.setInputMode(.trackpad)
 
         let next = fixture.makeModel()
-        #expect(next.uiState.inputPanel == .deckKeyboard)
+        // What was up over the picture is not: every session opens with it clear.
+        #expect(next.uiState.inputPanel == .hidden)
         #expect(next.uiState.isFullScreen)
         #expect(next.uiState.areControlsCollapsed)
         #expect(next.uiState.accessoryPage == .functionKeys)
@@ -93,7 +94,8 @@ import Testing
         let model = try await fixture.connectedModel()
         let insets = ViewInsets(top: 60, bottom: 20)
         model.stageLayoutChanged(size: CGSize(width: 700, height: 500), safeArea: insets, deviceScale: 2)
-        #expect(!model.uiState.showsFullScreen)
+        // The session is always full screen.
+        #expect(model.uiState.showsFullScreen)
 
         model.setWindowed(true)
         #expect(model.uiState.showsFullScreen)
@@ -109,9 +111,9 @@ import Testing
         #expect(model.uiState.viewport.availableRect.width == 900)
         #expect(model.uiState.viewport.availableRect.height == 640)
 
-        // Back to the whole screen: the title bar returns, as the user had it, over the picture.
+        // Back to the whole screen: still full screen.
         model.setWindowed(false)
-        #expect(!model.uiState.showsFullScreen)
+        #expect(model.uiState.showsFullScreen)
         #expect(model.uiState.viewport.safeAreaInsets == ViewInsets.zero)
 
         // A user who chose full screen keeps it through a spell in a window.
@@ -229,7 +231,9 @@ import Testing
     @Test func dockingFoldsTheControlStripAwayAndUnfoldingBringsItBack() throws {
         let fixture = try Fixture()
         let model = fixture.makeModel()
-        #expect(!model.uiState.areControlsCollapsed)
+        // A session starts folded; unfolded here so that docking has something to fold.
+        #expect(model.uiState.areControlsCollapsed)
+        model.setControlsCollapsed(false)
         model.setDeckDocked(true)
         #expect(model.uiState.areControlsCollapsed)
         // Folding the strip away by itself is not the user's choice, and is not kept as one.
