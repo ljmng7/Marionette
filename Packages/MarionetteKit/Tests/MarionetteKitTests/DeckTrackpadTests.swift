@@ -211,12 +211,43 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
         #expect(keys(send(&deck, sample(.ended, on("a", dx: 120), at: 0.6))) == ["up a"])
     }
 
-    @Test func overlappingKeysGoDownInTheOrderTheyWereTouched() {
+    @Test func inFastTypingAKeyIsSentAsTheNextIsTouched() {
         var deck = recognizer()
         _ = send(&deck, sample(.began, on("a"), at: 0, finger: 1))
-        _ = send(&deck, sample(.began, on("s"), at: 0.05, finger: 2))
+        #expect(keys(send(&deck, sample(.began, on("s"), at: 0.08, finger: 2))) == ["down a", "up a"])
+        #expect(deck.pressedKeys == ["a", "s"], "both are drawn pressed while their fingers are down")
+        #expect(keys(send(&deck, sample(.began, on("d"), at: 0.16, finger: 3))) == ["down s", "up s"])
+        // Neither is sent again, and neither is held.
+        #expect(send(&deck, sample(.ended, on("a"), at: 0.18, finger: 1)).isEmpty)
+        #expect(send(&deck, sample(.ended, on("s"), at: 0.2, finger: 2)).isEmpty)
+        #expect(keys(send(&deck, sample(.ended, on("d"), at: 0.25, finger: 3))) == ["down d", "up d"])
+    }
+
+    @Test func keysTouchedAtOnceGoDownInOrderWhenAFingerLifts() {
+        var deck = recognizer()
+        _ = send(&deck, sample(.began, on("a"), at: 0, finger: 1))
+        #expect(send(&deck, sample(.began, on("s"), at: 0.03, finger: 2)).isEmpty, "they may be about to scroll")
         #expect(keys(send(&deck, sample(.ended, on("s"), at: 0.08, finger: 2))) == ["down a", "down s", "up s"])
         #expect(keys(send(&deck, sample(.ended, on("a"), at: 0.1, finger: 1))) == ["up a"])
+    }
+
+    /// The price of sending it early is one letter, not a scroll that does not come or a key that repeats.
+    @Test func aFingerWhoseKeyWasSentStillScrollsWithAnother() {
+        var deck = recognizer()
+        _ = send(&deck, sample(.began, on("a"), at: 0, finger: 1))
+        #expect(keys(send(&deck, sample(.began, on("d"), at: 0.1, finger: 2))) == ["down a", "up a"])
+        let moved = send(&deck, sample(.moved, on("a", dy: 15), at: 0.15, finger: 1), sample(.moved, on("d", dy: 15), at: 0.15, finger: 2))
+        #expect(keys(moved).isEmpty)
+        #expect(trackpad(moved).map(\.phase) == [.began, .began])
+        #expect(deck.growth == 1)
+        #expect(keys(send(&deck, sample(.ended, on("a", dy: 15), at: 0.4, finger: 1), sample(.ended, on("d", dy: 15), at: 0.4, finger: 2))).isEmpty)
+    }
+
+    @Test func aModifierGoesAheadOfTheKeysTypedUnderIt() {
+        var deck = recognizer()
+        _ = send(&deck, sample(.began, on("leftShift"), at: 0, finger: 1))
+        #expect(send(&deck, sample(.began, on("a"), at: 0.1, finger: 2)).isEmpty)
+        #expect(keys(send(&deck, sample(.began, on("s"), at: 0.2, finger: 3))) == ["tap leftShift", "down a", "up a"])
     }
 
     @Test func aModifierHeldWhileALetterIsTappedGoesFirst() {

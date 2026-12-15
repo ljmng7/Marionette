@@ -11,6 +11,9 @@ import RemoteDesktopInteraction
 /// plain, as the system keyboard sends a letter only when it lifts:
 ///
 /// - Lifted before anything else happened, it was a tap: the key goes down and up.
+/// - Still down when the next key is touched, it was a tap too, and the key is sent then, as in fast
+///   typing. Not if both landed at once (``rolloverDelay``): those may be about to move together. A
+///   finger whose key was sent can still become the trackpad's with another.
 /// - Held still for ``holdDelay``, it is holding the key, which goes down then and stays down until
 ///   it lifts. It is a key from then on, whatever it does.
 /// - Slid further than a key is wide within ``holdDelay``, or moving at the same time as another
@@ -65,6 +68,8 @@ struct DeckTouchRecognizer: Sendable, Hashable {
         case held(MacKeyboardLayout.Key)
         /// A modifier whose tap was sent because a key touched after it was.
         case tappedModifier(MacKeyboardLayout.Key)
+        /// A key that was sent, down and up, because the next one was touched.
+        case typed(MacKeyboardLayout.Key)
     }
 
     private struct Finger: Sendable, Hashable {
@@ -93,6 +98,9 @@ struct DeckTouchRecognizer: Sendable, Hashable {
     /// How long a finger stays still on a key before the key is held, in seconds: longer than a
     /// typing tap lasts. The key then starts repeating ``KeyboardState/repeatDelay`` later.
     static let holdDelay = 0.3
+    /// How long a finger is on a key before another that lands means the first was typing, in seconds.
+    /// Two fingers put down to scroll are closer together than this, and two keys in a row are not.
+    static let rolloverDelay = 0.05
     /// The least distance, in points, a finger slides from a key to be using the trackpad: about a
     /// key's width within ``holdDelay``, this much at any time after.
     static let minimumSlide = 28.0
@@ -148,6 +156,8 @@ struct DeckTouchRecognizer: Sendable, Hashable {
                     effects += sendKeys(touchedBefore: nextOrder - 1)
                     fingers[sample.id]?.role = .held(key)
                     effects.append(.keyDown(key))
+                } else if case .pending(.some) = role {
+                    effects += typeKeys(touchedBefore: nextOrder - 1, at: sample.timestamp)
                 }
             case .moved:
                 guard var finger = fingers[sample.id] else { continue }
@@ -180,15 +190,17 @@ struct DeckTouchRecognizer: Sendable, Hashable {
                     }
                 case .held(let key):
                     effects.append(.keyUp(key))
-                case .pending, .tappedModifier:
+                case .pending, .tappedModifier, .typed:
                     break
                 }
             }
         }
         // Two fingers moving on the keys at once are not typing.
         let movingTogether = fingers.filter { id, finger in
-            guard case .pending = finger.role, !finger.isPendingModifier else { return false }
-            return finger.hasTravelled && moved.contains(id)
+            switch finger.role {
+            case .pending where !finger.isPendingModifier, .typed: return finger.hasTravelled && moved.contains(id)
+            default: return false
+            }
         }
         let time = samples.map(\.timestamp).max() ?? 0
         if slid || movingTogether.count >= 2 || approachReachesKeys() {
@@ -276,12 +288,40 @@ struct DeckTouchRecognizer: Sendable, Hashable {
         return effects
     }
 
-    /// The trackpad takes the whole deck. Fingers waiting on keys become its fingers from where
-    /// they are now, so the pointer starts from there without a jump.
+    /// Another key was touched at `time`: types the keys of the fingers that were put down before
+    /// `order`, down and up at once, so that none of them repeats however late its finger lifts. A
+    /// modifier only goes ahead of such a key: what it is held for may yet be the trackpad's.
+    private mutating func typeKeys(touchedBefore order: Int, at time: Double) -> [Effect] {
+        var effects: [Effect] = []
+        var modifiers: [(id: Int, key: MacKeyboardLayout.Key)] = []
+        for (id, finger) in fingers.sorted(by: { $0.value.order < $1.value.order }) where finger.order < order {
+            guard case .pending(let key?) = finger.role else { continue }
+            // A key goes out only after those touched before it.
+            guard time - finger.startTime >= Self.rolloverDelay else { break }
+            if Self.isModifier(key) {
+                modifiers.append((id, key))
+            } else if !finger.hasTravelled {
+                for modifier in modifiers {
+                    fingers[modifier.id]?.role = .tappedModifier(modifier.key)
+                    effects.append(.modifierTapped(modifier.key))
+                }
+                modifiers = []
+                fingers[id]?.role = .typed(key)
+                effects += [.keyDown(key), .keyUp(key)]
+            }
+        }
+        return effects
+    }
+
+    /// The trackpad takes the whole deck. Fingers waiting on keys, or done with them, become its
+    /// fingers from where they are now, so the pointer starts from there without a jump.
     private mutating func grow(at time: Double, into trackpad: inout [TouchSample]) {
         hasGrown = true
         for (id, finger) in fingers.sorted(by: { $0.key < $1.key }) {
-            guard case .pending = finger.role else { continue }
+            switch finger.role {
+            case .pending, .typed: break
+            default: continue
+            }
             fingers[id]?.role = .trackpad
             trackpad.append(TouchSample(id: id, phase: .began, location: finger.last, timestamp: time))
         }
@@ -290,7 +330,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
     private mutating func updateAppearance() {
         pressedKeys = Set(fingers.values.compactMap { finger -> String? in
             switch finger.role {
-            case .pending(let key?), .held(let key), .tappedModifier(let key): key.id
+            case .pending(let key?), .held(let key), .tappedModifier(let key), .typed(let key): key.id
             default: nil
             }
         })
