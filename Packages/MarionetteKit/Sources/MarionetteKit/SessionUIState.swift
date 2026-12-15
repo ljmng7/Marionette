@@ -331,7 +331,7 @@ public final class SessionUIState {
     /// Caps lock on the on-screen Mac keyboard: held down, its 中/英 key turns it on or off, and
     /// letters typed on that keyboard come out in capitals.
     public internal(set) var isMacKeyboardCapsLockOn = false
-    /// The narrow Mac keyboard has F1 … F12 up: fn was tapped twice, and not again since.
+    /// The narrow Mac keyboard has its F keys up: fn was tapped twice, and not again since.
     public internal(set) var isDeckFunctionLayerOn = false
     /// The device is a phone: upright, the Mac keyboard's keys are narrow on it, and the system's is
     /// what it has until the user chooses. Reported by the view layer.

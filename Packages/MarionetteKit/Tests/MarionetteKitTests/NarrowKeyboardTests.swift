@@ -20,6 +20,10 @@ import Testing
         let plain = layout(.narrow), functions = layout(.narrowFunctionLayer)
         let a = try #require(plain.keyFrames.first { $0.key.id == "a" })
         #expect(a.frame.width > 30)
+        // Their row is centred, with as much room at either end.
+        let l = try #require(plain.keyFrames.first { $0.key.id == "l" })
+        #expect(abs((a.frame.minX - plain.keys.minX) - (plain.keys.maxX - l.frame.maxX)) < 0.001)
+        #expect(a.frame.minX > plain.keys.minX + 10)
         #expect(plain.keys == functions.keys)
         let full = DeckLayout(in: Self.size, keysAtBottom: true, bottomRowHeight: 54.5)
         #expect(full.keys == plain.keys)
@@ -50,13 +54,13 @@ import Testing
         try tap("function")
         try tap("function")
         #expect(model.uiState.isDeckFunctionLayerOn)
-        try tap("f1")
-        try tap("f2")
+        try tap("f3")
+        try tap("f4")
         #expect(model.uiState.isDeckFunctionLayerOn)
         try tap("function")
         #expect(!model.uiState.isDeckFunctionLayerOn)
         try await Task.sleep(for: SessionModel.deckFunctionDoubleTap * 2)
-        #expect(Array(sent().dropFirst(2)) == [.f1, .f1, .f2, .f2])
+        #expect(Array(sent().dropFirst(2)) == [.f3, .f3, .f4, .f4])
 
         // Held, it is down on the Mac for as long, alone or under another key.
         model.pressDeckKey(try key("function"))

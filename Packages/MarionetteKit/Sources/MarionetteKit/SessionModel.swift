@@ -2224,7 +2224,7 @@ public final class SessionModel: Identifiable {
     }
 
     /// A key of the on-screen Mac keyboard went down. On the narrow one fn is held like the full
-    /// keyboard's, and tapped twice it puts F1 … F12 up until it is tapped again. A single tap is the
+    /// keyboard's, and tapped twice it puts the F keys up until it is tapped again. A single tap is the
     /// remote machine's, once no second one has followed.
     public func pressDeckKey(_ key: MacKeyboardLayout.Key) {
         guard acceptsInput else { return }
@@ -2266,7 +2266,7 @@ public final class SessionModel: Identifiable {
         }
     }
 
-    /// Puts the narrow keyboard's F1 … F12 up, or away, without fn.
+    /// Puts the narrow keyboard's F keys up, or away, without fn.
     public func toggleDeckFunctionLayer() {
         guard acceptsInput else { return }
         uiState.isDeckFunctionLayerOn.toggle()

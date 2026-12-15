@@ -17,7 +17,7 @@ public struct MacKeyboardLayout: Sendable, Hashable {
             case function
             /// esc, tab, return, delete, space, the arrows and caps lock.
             case editing
-            /// fn on the narrow keyboard, which shows F1 … F12 and the rarer symbols while it is on.
+            /// fn on the narrow keyboard, which shows the F keys and the rarer symbols while it is on.
             case layerSwitch
         }
 
@@ -95,7 +95,8 @@ public struct MacKeyboardLayout: Sendable, Hashable {
         self.rows = rows
     }
 
-    /// Total width of the widest row, in key units. Every row of the built-in layouts is this wide.
+    /// Total width of the widest row, in key units. Every row of the built-in layouts is this wide, but for
+    /// ``narrow``'s middle row of letters, which is centred.
     public var unitWidth: Double {
         rows.reduce(0) { max($0, $1.unitWidth) }
     }
@@ -193,33 +194,36 @@ public struct MacKeyboardLayout: Sendable, Hashable {
     /// modifier, and what does not fit on the fn layer (``narrowFunctionLayer``).
     ///
     /// ```
-    /// esc tab - = ; ' , . / fn
     /// 1 … 0
     /// q … p
-    /// a … l delete
-    /// caps z … m return
-    /// shift control option command space ← ↑↓ →
+    ///  a … l
+    /// caps z … m delete
+    /// shift esc tab ; ' , . / return
+    /// fn control option command space ← ↑↓ →
     /// ```
     public static let narrow = MacKeyboardLayout(rows: [
-        Row(id: 0, keys: ["escape", "tab", "hyphen", "equal", "semicolon", "quote", "comma", "period", "slash"].map { resized($0) } + [layerSwitch]),
-        Row(id: 1, keys: (1...9).map { resized("digit\($0)") } + [resized("digit0")]),
-        Row(id: 2, keys: "qwertyuiop".map { resized(String($0)) }),
-        Row(id: 3, keys: "asdfghjkl".map { resized(String($0)) } + [resized("deleteBackward")]),
-        Row(id: 4, keys: [resized("capsLock", 1.5)] + "zxcvbnm".map { resized(String($0)) } + [resized("returnOrEnter", 1.5)]),
-        Row(id: 5, keys: [resized("leftShift", 1.25)] + ["leftControl", "leftOption", "leftCommand"].map { resized($0) } + [resized("space", 2)]
+        Row(id: 0, keys: (1...9).map { resized("digit\($0)") } + [resized("digit0")]),
+        Row(id: 1, keys: "qwertyuiop".map { resized(String($0)) }),
+        Row(id: 2, keys: "asdfghjkl".map { resized(String($0)) }),
+        Row(id: 3, keys: [resized("capsLock", 1.5)] + "zxcvbnm".map { resized(String($0)) } + [resized("deleteBackward", 1.5)]),
+        Row(id: 4, keys: [resized("leftShift", 1.5)] + ["escape", "tab", "semicolon", "quote", "comma", "period", "slash"].map { resized($0) } + [resized("returnOrEnter", 1.5)]),
+        Row(id: 5, keys: [layerSwitch] + ["leftControl", "leftOption", "leftCommand"].map { resized($0) } + [resized("space", 2)]
             + ["leftArrow", "upArrow", "downArrow", "rightArrow"].map { resized($0, 1.25) }),
     ])
 
-    /// ``narrow`` while fn is on: F1 … F12 and the symbols that have no key without it.
+    /// ``narrow`` while fn is on: F keys, - and = in place of the digits, and the symbols that have no
+    /// key without it. Of the F keys, those whose functions on a Mac have no use from a phone are left
+    /// out: brightness (F1, F2), dictation (F5) and Do Not Disturb (F6). fn held with the digit still
+    /// types them.
     public static let narrowFunctionLayer: MacKeyboardLayout = {
         var layout = narrow
-        layout.rows[0].keys = ["escape", "tab", "f11", "f12", "graveAccent", "openBracket", "closeBracket", "backslash", "slash"].map { resized($0) } + [layerSwitch]
-        layout.rows[1].keys = (1...10).map { resized("f\($0)") }
+        layout.rows[0].keys = [3, 4, 7, 8, 9, 10, 11, 12].map { resized("f\($0)") } + [resized("hyphen"), resized("equal")]
+        layout.rows[4].keys = [resized("leftShift", 1.5)] + ["escape", "tab", "graveAccent", "openBracket", "closeBracket", "backslash", "slash"].map { resized($0) } + [resized("returnOrEnter", 1.5)]
         return layout
     }()
 
     private static let layerSwitch: Key = {
-        var key = resized("function")
+        var key = resized("function", 1.25)
         key.role = .layerSwitch
         return key
     }()
