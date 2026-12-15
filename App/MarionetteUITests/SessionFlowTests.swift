@@ -815,6 +815,76 @@ final class SessionFlowTests: XCTestCase {
         XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “a”"))
     }
 
+    /// Pinyin is composed here, over the system keyboard, and only the words chosen for it are typed at
+    /// the Mac. Needs a simulator with the Pinyin keyboard.
+    @MainActor
+    func testAnInputMethodComposesBeforeItTypes() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication.marionette(autoConnect: true, extra: [
+            "-session.uprightKeyboard", "systemKeyboard",
+            "-AppleLanguages", "(en, zh-Hans)",
+        ])
+        app.remoteDisplay.waitToExist()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "High Performance"))
+        let keyboard = app.keyboards.firstMatch.waitToExist()
+        Thread.sleep(forTimeInterval: 1)
+        let composition = app.element("composition")
+        let delete = keyboard.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'delete' OR label == '删除'")).firstMatch
+        let nextKeyboard = app.buttons.matching(NSPredicate(format: "label ==[c] 'next keyboard' OR label == '下一个键盘'")).firstMatch
+        for _ in 0..<4 {
+            if keyboard.keys["n"].exists {
+                keyboard.keys["n"].tap()
+                if composition.waitForExistence(timeout: 2) { break }
+                delete.tap()
+            }
+            guard nextKeyboard.exists else { break }
+            nextKeyboard.tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        try XCTSkipUnless(composition.exists, "the simulator has no Pinyin keyboard")
+        // The search for the keyboard may have typed at the Mac.
+        let before = app.remoteDisplay.value as? String
+        keyboard.keys["i"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(app.remoteDisplay.value as? String, before, "letters being composed stay here")
+        app.cells["你"].firstMatch.waitToExist().tap()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "你”,"), "\(app.remoteDisplay.value ?? "")")
+        XCTAssertTrue(composition.waitForNonExistence(timeout: 5))
+
+        let chosen = app.remoteDisplay.value as? String
+        // Delete takes a letter from the composition before anything from the Mac.
+        keyboard.keys["n"].tap()
+        composition.waitToExist()
+        delete.tap()
+        XCTAssertTrue(composition.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.remoteDisplay.value as? String, chosen)
+
+        // With ⌘ down a letter is a shortcut.
+        app.element("modifier-command").tap()
+        keyboard.keys["c"].tap()
+        XCTAssertTrue(composition.waitForNonExistence(timeout: 2))
+        XCTAssertNotEqual(app.remoteDisplay.value as? String, chosen, "⌘C is pressed")
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "你”,"), "⌘C types nothing")
+    }
+
+    /// The system keyboard's delete key repeats for as long as it is held.
+    @MainActor
+    func testTheSystemKeyboardsDeleteKeyRepeats() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication.marionette(autoConnect: true, extra: ["-session.uprightKeyboard", "systemKeyboard"])
+        app.remoteDisplay.waitToExist()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "High Performance"))
+        let keyboard = app.keyboards.firstMatch.waitToExist()
+        Thread.sleep(forTimeInterval: 1)
+        app.typeFirstHardwareKey()
+        for key in ["c", "d"] { app.typeKey(key, modifierFlags: []) }
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “bcd”"), "\(app.remoteDisplay.value ?? "")")
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: " 3 key presses"))
+        keyboard.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'delete' OR label == '删除'")).firstMatch.press(forDuration: 2)
+        XCTAssertFalse(app.waitForRemoteDisplay(containing: " 4 key presses", timeout: 2), "one delete is all that came")
+        XCTAssertFalse(app.waitForRemoteDisplay(containing: " 3 key presses", timeout: 1), "no delete came")
+    }
+
     /// The magnifier enlarges the picture to look at: a drag moves it, and nothing on it clicks.
     @MainActor
     func testTheMagnifierMovesThePictureAndClicksNothing() {

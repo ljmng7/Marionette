@@ -112,6 +112,9 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
+        // An iPad's undo, redo and paste over the keyboard are for text that is here.
+        inputAssistantItem.leadingBarButtonGroups = []
+        inputAssistantItem.trailingBarButtonGroups = []
         // VoiceOver users operate the remote machine by touching through, as with any canvas.
         accessibilityTraits = .allowsDirectInteraction
         // The whole screen is the picture: feeling for the controls must not click on the Mac. The
@@ -346,6 +349,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             let characters = Self.printable(key.characters)
             session.keyDown(code, characters: characters, charactersIgnoringModifiers: Self.printable(key.charactersIgnoringModifiers), source: .hardware)
             if let characters { lastHardwareText = (characters, press.timestamp) }
+            forgetDocument()
         } else {
             session.keyUp(code, source: .hardware)
         }
@@ -410,6 +414,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
         wantsKeyboardFocus = wanted
         if showsSoftwareKeyboard != visible {
             showsSoftwareKeyboard = visible
+            if !visible { forgetDocument() }
             if isFirstResponder { reloadInputViews() }
         }
         updateFirstResponder()
@@ -462,6 +467,15 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     /// remote machine.
     override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
 
+    /// What the keyboard is shown of the text it types into, and what is selected of the composition in
+    /// it (see the `UITextInput` extension).
+    var document = TypedDocument() {
+        didSet { if document.composition != oldValue.composition { accessory?.composition = document.composition } }
+    }
+    var compositionSelection = NSRange(location: 0, length: 0)
+    weak var inputDelegate: (any UITextInputDelegate)?
+    lazy var tokenizer: any UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+
     var hasText: Bool { true }
 
     func insertText(_ text: String) {
@@ -471,15 +485,28 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             lastHardwareText = nil
             return
         }
-        session?.insertText(text)
+        // In place of what was being composed, if anything was: these are the words chosen for it.
+        type(text)
     }
 
     func deleteBackward() {
-        session?.deleteBackward()
+        send(document.deleteBackward())
+        guard document.isUnsettled else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            send(document.settle())
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        // Half a word goes with the keyboard it was being typed on.
+        forgetDocument()
+        return super.resignFirstResponder()
     }
 
     // What is typed goes to another computer verbatim: nothing may be corrected, capitalised,
-    // substituted or suggested on the way.
+    // substituted or suggested on the way. Any keyboard will do: words an input method composes are
+    // typed on the Mac as they are, whatever its own input method.
     var autocorrectionType: UITextAutocorrectionType = .no
     var autocapitalizationType: UITextAutocapitalizationType = .none
     var spellCheckingType: UITextSpellCheckingType = .no
@@ -487,7 +514,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var inlinePredictionType: UITextInlinePredictionType = .no
-    var keyboardType: UIKeyboardType = .asciiCapable
+    var keyboardType: UIKeyboardType = .default
     var returnKeyType: UIReturnKeyType = .default
 
     /// Whether the system's keyboard frame excludes the bar of Mac keys (iOS 27 floats the bar above

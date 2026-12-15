@@ -85,9 +85,49 @@ private struct StickyModifierKeyCap: View {
     }
 }
 
+/// Letters on their way to being words.
+private final class CompositionLabel: UILabel {
+    private static let insets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+
+    init() {
+        super.init(frame: .zero)
+        font = .preferredFont(forTextStyle: .title3)
+        textColor = .white
+        // The end is what is being typed.
+        lineBreakMode = .byTruncatingHead
+        textAlignment = .center
+        layer.backgroundColor = UIColor(white: 0.25, alpha: 1).cgColor
+        layer.cornerRadius = MacKeyboardView.cornerRadius
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let text = super.sizeThatFits(size)
+        return CGSize(width: text.width + Self.insets.left + Self.insets.right, height: text.height + Self.insets.top + Self.insets.bottom)
+    }
+
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: Self.insets))
+    }
+}
+
 /// Hosts the bar as a UIKit input accessory view.
 final class KeyboardAccessoryView: UIView {
     private let host: UIHostingController<KeyboardAccessoryBar>
+    private let compositionLabel = CompositionLabel()
+
+    /// What an input method is composing, shown just above the bar until its words are chosen.
+    var composition = "" {
+        didSet {
+            compositionLabel.text = composition
+            compositionLabel.isHidden = composition.isEmpty
+            setNeedsLayout()
+        }
+    }
 
     init(session: SessionModel) {
         host = UIHostingController(rootView: KeyboardAccessoryBar(session: session))
@@ -99,6 +139,16 @@ final class KeyboardAccessoryView: UIView {
         host.view.frame = bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(host.view)
+        compositionLabel.isHidden = true
+        compositionLabel.accessibilityIdentifier = "composition"
+        addSubview(compositionLabel)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = compositionLabel.sizeThatFits(CGSize(width: bounds.width - 2 * Self.margin, height: .infinity))
+        let width = min(size.width, bounds.width - 2 * Self.margin)
+        compositionLabel.frame = CGRect(x: (bounds.width - width) / 2, y: -size.height, width: width, height: size.height)
     }
 
     @available(*, unavailable)
