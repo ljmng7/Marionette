@@ -88,6 +88,32 @@ import Testing
         model.disconnect()
     }
 
+    /// Wherever a finger lands among the keys, it is on one: in a gap, the nearest, and at the ends of
+    /// the short row the letter there.
+    @Test func noPlaceAmongTheKeysIsDead() throws {
+        let deck = layout(.narrow), keys = deck.keys
+        var recognizer = DeckTouchRecognizer()
+        recognizer.showsKeys = true
+        recognizer.keys = keys
+        recognizer.keyFrames = deck.keyFrames
+        recognizer.keyUnit = deck.keyUnit
+        func key(at point: ViewPoint) -> String? {
+            defer { _ = recognizer.reset() }
+            _ = recognizer.admit([TouchSample(id: 1, phase: .began, location: point, timestamp: 0)], tapSlop: 10, hitTested: false)
+            return recognizer.pressedKeys.first
+        }
+        for x in stride(from: keys.minX + 0.5, to: keys.maxX, by: 3) {
+            for y in stride(from: keys.minY + 0.5, to: keys.maxY, by: 3) {
+                let point = ViewPoint(x: x, y: y)
+                let hit = try #require(key(at: point), "\(point)")
+                if let under = deck.keyFrames.first(where: { $0.frame.contains(point) }) { #expect(hit == under.key.id) }
+            }
+        }
+        let a = try #require(deck.keyFrames.first { $0.key.id == "a" }).frame
+        #expect(key(at: ViewPoint(x: keys.minX + 1, y: a.midY)) == "a")
+        #expect(key(at: ViewPoint(x: keys.maxX - 1, y: a.midY)) == "l")
+    }
+
     @Test func eachKeyIsFeltOnceAsTheFingerLands() async throws {
         let model = try await Fixture().connectedModel()
         var felt: [InteractionEffect.Feedback] = []

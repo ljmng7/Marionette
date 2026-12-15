@@ -6,9 +6,9 @@ import RemoteDesktopInteraction
 /// Decides, for every finger on the input deck while the Mac keyboard is up, whether it is typing
 /// or using the trackpad, and when the trackpad has grown over the keys.
 ///
-/// A finger that starts beside the keys (``DeckLayout/trackpadRegions``) is the trackpad's. A finger
-/// that starts on a key sends nothing until its intent is plain, as the system keyboard sends a
-/// letter only when it lifts:
+/// A finger that starts beside the keys (``DeckLayout/trackpadRegions``) is the trackpad's. One that
+/// starts among them is on the nearest key, gaps included, and sends nothing until its intent is
+/// plain, as the system keyboard sends a letter only when it lifts:
 ///
 /// - Lifted before anything else happened, it was a tap: the key goes down and up.
 /// - Held still for ``holdDelay``, it is holding the key, which goes down then and stays down until
@@ -60,7 +60,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
 
     private enum Role: Sendable, Hashable {
         case trackpad
-        /// On a key, or between keys (`nil`), and not yet known to be typing.
+        /// On a key, or on none that can be used (`nil`), and not yet known to be typing.
         case pending(MacKeyboardLayout.Key?)
         case held(MacKeyboardLayout.Key)
         /// A modifier whose tap was sent because a key touched after it was.
@@ -234,8 +234,14 @@ struct DeckTouchRecognizer: Sendable, Hashable {
         !showsKeys || hasGrown || regions.contains { $0.contains(point) }
     }
 
+    /// The key a finger at `point` is meant for: in the row it is in or nearest to, the nearest key. The
+    /// gaps are there to see, not to miss a key by, and so is the room at the ends of a short row.
     private func key(at point: ViewPoint) -> MacKeyboardLayout.Key? {
-        keyFrames.first { $0.frame.contains(point) }?.key
+        guard keys.contains(point) else { return nil }
+        func distances(_ frame: ViewRect) -> (Double, Double) {
+            (max(frame.minY - point.y, 0, point.y - frame.maxY), max(frame.minX - point.x, 0, point.x - frame.maxX))
+        }
+        return keyFrames.min { distances($0.frame) < distances($1.frame) }?.key
     }
 
     fileprivate static func isModifier(_ key: MacKeyboardLayout.Key) -> Bool {

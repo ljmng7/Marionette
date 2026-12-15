@@ -242,11 +242,15 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
         #expect(keys(send(&deck, sample(.ended, on("capsLock"), at: 0.3))) == ["up capsLock"])
     }
 
-    @Test func aTouchBetweenTwoKeysTypesNothing() {
+    @Test func aTouchBetweenTwoKeysTypesTheNearer() {
         var deck = recognizer()
-        let gap = ViewPoint(x: frame("a").maxX + DeckLayout.keySpacing / 2, y: frame("a").midY)
-        _ = send(&deck, sample(.began, gap, at: 0))
-        #expect(send(&deck, sample(.ended, gap, at: 0.1)).isEmpty)
+        let a = frame("a")
+        for (offset, id) in [(1.0, "a"), (DeckLayout.keySpacing - 1, "s")] {
+            let gap = ViewPoint(x: a.maxX + offset, y: a.midY)
+            _ = send(&deck, sample(.began, gap, at: 0))
+            #expect(deck.pressedKeys == [id])
+            #expect(send(&deck, sample(.ended, gap, at: 0.1)).count == 2)
+        }
     }
 
     @Test func aCancelledTouchOnAKeyTypesNothingAndAResetLetsHeldKeysGo() {
