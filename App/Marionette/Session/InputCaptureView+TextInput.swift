@@ -60,15 +60,18 @@ extension InputCaptureView: UITextInput {
 
     /// Types text at the Mac, and keeps it for the keyboard to read back.
     func type(_ text: String) {
-        send(document.insert(text))
+        // What was composed, or came more than a letter at a time, was chosen here: letters typed one by
+        // one are still the Mac's input method's to compose.
+        let isFinal = !document.composition.isEmpty || text.count > 1
+        send(document.insert(text), isFinal: isFinal)
     }
 
     /// Brings the Mac's text up to date with the document.
-    func send(_ change: TypedDocument.Change) {
+    func send(_ change: TypedDocument.Change, isFinal: Bool = false) {
         guard !change.isEmpty else { return }
         let isShortcut = holdsShortcutModifier
         for _ in 0..<change.deletions { session?.deleteBackward() }
-        if !change.insertion.isEmpty { session?.insertText(change.insertion) }
+        if !change.insertion.isEmpty { session?.insertText(change.insertion, isFinal: isFinal) }
         // A shortcut may do anything to the text: ⌥⌫ takes a word and ⌘⌫ a line.
         if isShortcut { forgetDocument() }
     }

@@ -238,6 +238,28 @@ private extension RemoteSession {
         await session.disconnect()
     }
 
+    /// Text chosen in an input method here passes the Mac's: ASCII goes out marked for the helper, but
+    /// only while there is an input method to pass and the Mac would insert it.
+    @Test func literalTextIsMarkedOnlyWhileAnInputMethodIsActive() async throws {
+        let (session, mac) = try await connect()
+        let core = try #require((session as? ARDSession)?.core)
+        func typed(_ source: String, secure: Bool) async throws -> [UInt32] {
+            mac.sendKeyboardSource(source, isSecureInputActive: secure)
+            await until("the input source") {
+                core.shared.withLock { $0.keyboardSource?.inputSourceID == source && $0.keyboardSource?.isSecureInputActive == secure }
+            }
+            let before = mac.sealedInput.count
+            session.input.send(.literalText("n 你"))
+            await until("the text") { mac.sealedInput.count >= before + 6 }
+            return mac.sealedInput.dropFirst(before).compactMap { if case .key(let keysym, true) = $0.event { keysym } else { nil } }
+        }
+        let pinyin = "com.apple.inputmethod.SCIM.ITABC"
+        #expect(try await typed(pinyin, secure: false) == [0x0100_E06E, 0x0100_E020, 0x0100_4F60])
+        #expect(try await typed(pinyin, secure: true) == [0x6E, 0x20, 0x0100_4F60])
+        #expect(try await typed("com.apple.keylayout.ABC", secure: false) == [0x6E, 0x20, 0x0100_4F60])
+        await session.disconnect()
+    }
+
     /// A non-Mac server (`keyStyle == .standard`) never gets macOS virtual key codes even when
     /// input is encrypted.
     @Test func nonMacKeyStyleStaysKeysymOnly() async throws {

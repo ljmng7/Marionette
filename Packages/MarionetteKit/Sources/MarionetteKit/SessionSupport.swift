@@ -173,7 +173,7 @@ public struct InputTally: Sendable, Hashable {
 
     mutating func note(_ event: InputEvent) {
         switch event {
-        case .text(let text):
+        case .text(let text), .literalText(let text):
             typed = String((typed + text).suffix(64))
         case .key(let key) where key.phase == .down:
             keyPresses += 1

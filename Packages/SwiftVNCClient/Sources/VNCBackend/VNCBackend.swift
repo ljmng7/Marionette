@@ -456,7 +456,7 @@ final class VNCSessionCore: Sendable, InputSink {
                     guard let keysym else { return nil }
                     actions.append { $0.sendKey(keysym: keysym, isDown: false) }
                 }
-            case .text(let text):
+            case .text(let text), .literalText(let text):
                 for keysym in text.flatMap({ X11Keysym.keysyms(for: $0, style: shared.keyStyle) }) {
                     actions.append { $0.sendKey(keysym: keysym, isDown: true) }
                     actions.append { $0.sendKey(keysym: keysym, isDown: false) }

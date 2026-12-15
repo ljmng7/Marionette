@@ -456,7 +456,9 @@ final class ARDSessionCore: Sendable, InputSink {
                     guard let slot, let pressed = shared.keysDown.removeValue(forKey: slot) else { return }
                     messages.append(keyMessage(keysym: pressed.keysym, virtualKeyCode: pressed.virtualKeyCode, isDown: false, &shared))
                 }
-            case .text(let text):
+            case .literalText(let text) where keyStyle == .mac && shared.keyboardSource?.isInputMethod == true && shared.keyboardSource?.isSecureInputActive == false:
+                appendKeysyms(of: LiteralText.marked(text), to: &messages, &shared)
+            case .text(let text), .literalText(let text):
                 if let typed = Self.inputMethodKeystroke(
                     for: text, keyStyle: keyStyle, hasInputCipher: inputCipher != nil, keyboardSource: shared.keyboardSource
                 ) {
@@ -472,10 +474,7 @@ final class ARDSessionCore: Sendable, InputSink {
                         messages.append(keyMessage(keysym: Keysym.shiftLeft, virtualKeyCode: shiftKeyCode, isDown: false, &shared))
                     }
                 } else {
-                    for keysym in text.flatMap({ X11Keysym.keysyms(for: $0, style: keyStyle) }) {
-                        messages.append(keyMessage(keysym: keysym, isDown: true, &shared))
-                        messages.append(keyMessage(keysym: keysym, isDown: false, &shared))
-                    }
+                    appendKeysyms(of: text, to: &messages, &shared)
                 }
             case .pointer(let pointer):
                 guard pointer.layoutGeneration == shared.layout.generation,
@@ -930,6 +929,13 @@ final class ARDSessionCore: Sendable, InputSink {
               let keysym = Keysym.forCharacter(character)
         else { return nil }
         return (keysym, ansi.virtualKeyCode, ansi.needsShift)
+    }
+
+    private func appendKeysyms(of text: String, to messages: inout [Data], _ shared: inout Shared) {
+        for keysym in text.flatMap({ X11Keysym.keysyms(for: $0, style: keyStyle) }) {
+            messages.append(keyMessage(keysym: keysym, isDown: true, &shared))
+            messages.append(keyMessage(keysym: keysym, isDown: false, &shared))
+        }
     }
 
     /// One key event on the wire: encrypted when the session can, as Screen Sharing.app sends it.

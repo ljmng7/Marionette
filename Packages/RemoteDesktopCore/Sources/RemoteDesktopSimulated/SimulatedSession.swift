@@ -653,7 +653,7 @@ actor SimulatedEngine {
             default:
                 if let characters = key.characters, key.key?.modifier == nil { typedText += characters }
             }
-        case .text(let text):
+        case .text(let text), .literalText(let text):
             typedText += text
             echo.lastKey = "text “\(text.prefix(16))”"
         case .pointer(let pointer):

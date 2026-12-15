@@ -279,6 +279,12 @@ and High Performance alike *(captured, then observed in both modes)*.
   `CGEventKeyboardSetUnicodeString`, which bypasses the input method and inserts literal ASCII.
   Sending flags `03` with keyboard type `0x28` and the ANSI virtual key code (bracketed with Shift
   for shifted punctuation) posts the physical key so the input method translates it.
+- **No keysym types ASCII past an input method.** A Unicode keysym (`0x0100006e`) is reduced to its
+  character and looked up in the same map as the plain one, so letters press their keys and compose;
+  only what the map lacks is inserted *(static analysis of ScreensharingAgent)*. A key event that
+  carries its character (`CGEventKeyboardSetUnicodeString`) is inserted by Pinyin without composing,
+  ASCII letters included *(observed)*. `LiteralText` therefore sends ASCII in private-use characters,
+  and the Marionette Keys helper puts the letters back into the agent's events.
 - Flags `00` on pointer events, and on keysym-only key events (such as inserted text), work for
   typing, double clicks and drags in both directions.
 - ScreensharingAgent ignores a pointer event whose clamped position and button mask equal the last

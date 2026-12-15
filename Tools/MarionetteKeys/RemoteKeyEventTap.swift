@@ -135,13 +135,14 @@ final class RemoteKeyEventTap {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return true
         }
-        guard !isPaused else { return true }
-
         let pid = pid_t(event.getIntegerValueField(.eventSourceUnixProcessID))
         // Hardware keyboards report PID 0; only ScreensharingAgent events belong to remote viewers.
         guard pid != 0, processName(for: pid) == Self.agentName else {
             return true
         }
+        // Paused or not: left as it is, it would be typed as boxes.
+        if type == .keyDown || type == .keyUp, restoreLiteralText(in: event) { return true }
+        guard !isPaused else { return true }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         log.debug("remote type \(type.rawValue, privacy: .public) key 0x\(String(keyCode, radix: 16), privacy: .public) flags 0x\(String(event.flags.rawValue, radix: 16), privacy: .public)")
@@ -184,6 +185,22 @@ final class RemoteKeyEventTap {
             event.flags.insert(.maskAlphaShift)
         }
 
+        return true
+    }
+
+    /// Letters the viewer chose in an input method of its own come as private-use characters
+    /// (`LiteralText` in ARDProtocol, which has the same numbers), because the agent would press the
+    /// keys of plain ones and this Mac's input method would compose them again. A character that an
+    /// event carries itself goes past the input method.
+    private func restoreLiteralText(in event: CGEvent) -> Bool {
+        // The agent gives a character that no key types key code 0.
+        guard event.getIntegerValueField(.keyboardEventKeycode) == 0 else { return false }
+        var length = 0
+        var unit: UniChar = 0
+        event.keyboardGetUnicodeString(maxStringLength: 1, actualStringLength: &length, unicodeString: &unit)
+        guard length == 1, (0xE020...0xE07E).contains(unit) else { return false }
+        unit -= 0xE000
+        event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
         return true
     }
 

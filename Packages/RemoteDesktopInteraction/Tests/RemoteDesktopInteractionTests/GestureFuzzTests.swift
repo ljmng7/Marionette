@@ -81,7 +81,7 @@ private struct Fuzzer<Interpreter: GestureInterpreter> {
             case .key(let event):
                 // Only a three-finger swipe sends keys: a whole shortcut, pressed and released at once.
                 if let key = event.key { if event.phase == .down { keysDown.insert(key) } else { keysDown.remove(key) } }
-            case .text, .releaseAll:
+            case .text, .literalText, .releaseAll:
                 Issue.record("interpreters never send text: \(step)")
             case .touch(let event):
                 guard let maximumContacts else {

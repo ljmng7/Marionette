@@ -123,6 +123,21 @@ import Testing
         model.disconnect()
     }
 
+    /// Words chosen in an input method here are not the Mac's to compose again, if its helper is there.
+    @Test func chosenWordsAreLiteralWithTheMacHelper() async throws {
+        let fixture = try Fixture()
+        let model = try await fixture.connectedModel()
+        let session = fixture.backend.sessions[0]
+        model.insertText("ni", isFinal: true)
+        var preferences = SessionPreferences(defaults: fixture.defaults)
+        preferences.usesMacHelper = true
+        preferences.save(to: fixture.defaults)
+        model.insertText("hao", isFinal: true)
+        model.insertText("n")
+        #expect(session.receivedInput == [.text("ni"), .literalText("hao"), .text("n")])
+        model.disconnect()
+    }
+
     @Test func typingUsesTextAndLatchedModifiersBecomeKeyStrokes() async throws {
         let fixture = try Fixture()
         let model = try await fixture.connectedModel()

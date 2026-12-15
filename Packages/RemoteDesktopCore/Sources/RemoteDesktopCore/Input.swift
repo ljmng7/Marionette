@@ -350,6 +350,10 @@ public enum InputEvent: Sendable, Hashable {
     /// Committed text from a software keyboard, input method, or dictation. The back end types it
     /// however its protocol allows; no modifiers are implied.
     case text(String)
+    /// Text to arrive as it is even where the remote machine has an input method of its own, which would
+    /// take its letters for the start of a word: what was already chosen in one here. Only for a Mac
+    /// that runs Marionette Keys; where a back end has no need of it, or no way, it is ``text(_:)``.
+    case literalText(String)
     case pointer(PointerEvent)
     case scroll(ScrollEvent)
     case gesture(GestureEvent)

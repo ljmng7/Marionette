@@ -2128,9 +2128,13 @@ public final class SessionModel: Identifiable {
     // MARK: Keyboard input
 
     /// Text from the software keyboard, an input method or dictation.
-    public func insertText(_ text: String) {
+    ///
+    /// - Parameter isFinal: The words are chosen already, so the Mac's own input method is not to ask
+    ///   again. It takes the Mac helper.
+    public func insertText(_ text: String, isFinal: Bool = false) {
         guard acceptsInput, !text.isEmpty else { return }
-        send(translator.events(forInsertedText: text, modifiers: uiState.modifiers.activeModifiers))
+        let events = translator.events(forInsertedText: text, modifiers: uiState.modifiers.activeModifiers)
+        send(isFinal && usesMacHelper ? events.map { if case .text(let text) = $0 { .literalText(text) } else { $0 } } : events)
         consumeOneShotModifiers()
     }
 
