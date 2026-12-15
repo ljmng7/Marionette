@@ -265,9 +265,15 @@ public final class SessionUIState {
     /// True while the layout has given the deck a pane of its own (a device folded like a laptop).
     /// Reported by the view layer; it is a fact about the device's pose, not a user choice.
     public internal(set) var isDeckDocked = false
+    /// True while the device is upright and the deck has the pane below the picture: the Mac
+    /// keyboard on the bottom edge, always, and a trackpad above it.
+    public internal(set) var isDeckUpright = false
     /// Caps lock on the on-screen Mac keyboard: held down, its 中/英 key turns it on or off, and
     /// letters typed on that keyboard come out in capitals.
     public internal(set) var isMacKeyboardCapsLockOn = false
+    /// Upright, the system keyboard stays up under a trackpad, rather than the deck showing the Mac
+    /// keyboard: an iPhone is too narrow for the Mac's keys.
+    public var uprightKeepsSystemKeyboard = false
     /// How far the trackpad beside the Mac keyboard has grown over the keys, from 0 to 1: it rises
     /// as a finger on it nears the keys, is 1 from when the finger reaches them, and falls back to 0
     /// when the last finger lifts.
@@ -300,7 +306,7 @@ public final class SessionUIState {
 
     init(preferences: SessionPreferences) {
         inputMode = preferences.inputMode
-        // Every session opens with nothing up over the picture.
+        // Every session opens with nothing up over the picture; upright, the keys are there anyway.
         inputPanel = .hidden
         isFullScreen = preferences.isFullScreen
         // Every session starts with the controls folded away.
@@ -314,6 +320,7 @@ public final class SessionUIState {
     /// the trackpad unless the keyboard control chose a keyboard.
     public var deckSurface: DeckSurface? {
         if isDeckDocked { return inputPanel.docked == .trackpad ? .trackpad : .keyboard }
+        if isDeckUpright { return uprightKeepsSystemKeyboard ? .trackpad : .keyboard }
         // The password field brings the system keyboard up; the deck makes way and comes back.
         if isPasswordEntryPresented { return nil }
         switch inputPanel {
@@ -324,5 +331,8 @@ public final class SessionUIState {
     }
 
     /// Whether the system keyboard should be up. Never while the deck has a pane of its own.
-    public var isKeyboardRequested: Bool { !isDeckDocked && inputPanel == .systemKeyboard }
+    public var isKeyboardRequested: Bool {
+        if isDeckUpright { return uprightKeepsSystemKeyboard }
+        return !isDeckDocked && inputPanel == .systemKeyboard
+    }
 }

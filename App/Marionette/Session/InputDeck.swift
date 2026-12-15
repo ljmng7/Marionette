@@ -73,9 +73,30 @@ private struct DeckPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let isUpright = session.uiState.isDeckUpright
+        // Upright, the keys go down over the strip the system keeps at the bottom edge, and the
+        // rows share its height. With the system keyboard up beneath, the deck stops above it.
+        let takesBottom = isUpright && !session.uiState.uprightKeepsSystemKeyboard
+        GeometryReader { outer in
+            panel(isUpright: isUpright, bottomInset: takesBottom ? outer.safeAreaInsets.bottom : 0)
+                .ignoresSafeArea(.container, edges: takesBottom ? [.horizontal, .bottom] : .horizontal)
+        }
+        .ignoresSafeArea(.container, edges: .horizontal)
+        // The deck is content, like a keyboard: an opaque surface, not glass.
+        .background {
+            // Upright, the trackpad and keys stand on the black around the picture.
+            (isUpright ? Color.black : Color(uiColor: .secondarySystemBackground))
+                .ignoresSafeArea()
+                .accessibilityElement()
+                .accessibilityIdentifier("input-deck")
+                .accessibilityHidden(false)
+        }
+    }
+
+    private func panel(isUpright: Bool, bottomInset: Double) -> some View {
         GeometryReader { proxy in
             let whole = ViewRect(x: 0, y: 0, width: proxy.size.width, height: proxy.size.height)
-            let layout = DeckLayout(in: whole.size)
+            let layout = DeckLayout(in: whole.size, keysAtBottom: isUpright, extraKeyHeight: bottomInset)
             let growth = session.uiState.deckTrackpadGrowth
             let showsKeys = surface == .keyboard
             let trackpad = showsKeys ? layout.trackpadRegions : [whole]
@@ -106,7 +127,14 @@ private struct DeckPanel: View {
                     deckShowsKeys: showsKeys,
                     trackpadFrames: trackpad.map(CGRect.init)
                 )
-                if !trackpad.isEmpty {
+                // Upright, the control strip is a row in the trackpad's top right corner, off the picture.
+                if isUpright, let top = trackpad.first, !session.uiState.isPasswordEntryPresented {
+                    ControlStrip(session: session, isDeckRow: true)
+                        .frame(width: top.width, height: top.height, alignment: .topTrailing)
+                        .offset(x: top.x, y: top.y)
+                }
+                // Upright, the keys are always there: nothing to switch.
+                if !trackpad.isEmpty, !isUpright {
                     TrackpadButton(session: session, showsKeys: showsKeys)
                         .placed(at: layout.trackpadButton)
                 }
@@ -114,21 +142,13 @@ private struct DeckPanel: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: growth)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsKeys)
         }
-        .padding(.horizontal, 6)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Edge to edge, like the system keyboard: the side strips the system keeps for its bars (the
         // closed iPhone Duo's) or its corners hold keys and trackpad too, not just the background.
-        .ignoresSafeArea(.container, edges: .horizontal)
-        // The deck is content, like a keyboard: an opaque surface, not glass.
-        .background {
-            Color(uiColor: .secondarySystemBackground)
-                .ignoresSafeArea()
-                .accessibilityElement()
-                .accessibilityIdentifier("input-deck")
-                .accessibilityHidden(false)
-        }
+        .padding(.horizontal, 6)
+        // Upright, the gap to the picture is the deck's margin, as at its sides.
+        .padding(.top, isUpright ? 5 : 8)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

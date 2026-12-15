@@ -1047,8 +1047,9 @@ public final class SessionModel: Identifiable {
     }
 
     public func setInputMode(_ mode: InputMode) {
-        // With the picture on the monitor, a finger on the device cannot point at anything.
-        guard mode != uiState.inputMode, externalDisplayMode != .externalOnly else { return }
+        // With the picture on the monitor, a finger on the device cannot point at anything; upright,
+        // the picture is always touched.
+        guard mode != uiState.inputMode, externalDisplayMode != .externalOnly, !uiState.isDeckUpright else { return }
         cancelGestures()
         uiState.inputMode = mode
         placeDesktopForInputMode()
@@ -1068,7 +1069,7 @@ public final class SessionModel: Identifiable {
     private func placeDesktopForInputMode() {
         // Both input modes show the picture the same way, filling the screen; only something over
         // its lower part (a keyboard, the deck) takes it to the top.
-        let atTop = uiState.bottomObstruction > 0
+        let atTop = uiState.bottomObstruction > 0 || uiState.isDeckUpright
         let margin: Double? = atTop ? stageTopClearance : nil
         guard uiState.viewport.topMargin != margin else { return }
         uiState.viewport.topMargin = margin
@@ -1245,7 +1246,9 @@ public final class SessionModel: Identifiable {
 
     /// How far the opened input deck reaches up into the stage view (zero when docked beside it).
     public func setDeckOverlap(_ height: Double) {
-        deckOverlap = max(0, height)
+        // A deck with a pane of its own covers nothing; a report from the overlaid deck it was a
+        // moment before must not cover the picture.
+        deckOverlap = uiState.isDeckDocked || uiState.isDeckUpright ? 0 : max(0, height)
         updateObstruction()
     }
 
@@ -1290,6 +1293,7 @@ public final class SessionModel: Identifiable {
     /// picture is only there.
     private var stagePane: ViewSize {
         if externalDisplayMode == .externalOnly, let externalScreen { return externalScreen.size }
+        if let uprightPane { return uprightPane }
         return uiState.viewport.bounds.inset(by: uiState.viewport.safeAreaInsets).size
     }
 
@@ -1298,10 +1302,37 @@ public final class SessionModel: Identifiable {
         return uiState.viewport.deviceScale
     }
 
+    /// Upright, with the deck below the picture: the window on its side, which the virtual display
+    /// keeps its size for, so that turning the device does not resize the Mac.
+    @ObservationIgnored private var uprightPane: ViewSize?
+    @ObservationIgnored private var inputModeBeforeUpright: InputMode?
     /// When the on-screen Mac keyboard's 中/英 key went down.
     @ObservationIgnored private var capsKeyDownAt: ContinuousClock.Instant?
     /// Letters of the on-screen Mac keyboard pressed with Shift added for caps lock.
     @ObservationIgnored private var capsShiftedKeys: Set<KeyCode> = []
+
+    /// Says the session is upright with the deck below the picture (`landscapePane` is the window
+    /// on its side), or that it no longer is (`nil`).
+    public func setUprightPane(_ landscapePane: ViewSize?) {
+        guard landscapePane != uprightPane else { return }
+        uprightPane = landscapePane
+        if uiState.isDeckUpright != (landscapePane != nil) {
+            cancelGestures()
+            uiState.isDeckUpright = landscapePane != nil
+            // Upright, the picture is touched and the deck's trackpad is the mouse; the mode chosen
+            // on its side comes back with it, and is what stays saved.
+            if landscapePane != nil {
+                inputModeBeforeUpright = uiState.inputMode
+                uiState.inputMode = .touch
+            } else if let before = inputModeBeforeUpright {
+                inputModeBeforeUpright = nil
+                uiState.inputMode = before
+            }
+            setDeckOverlap(0)
+            placeDesktopForInputMode()
+        }
+        paneChanged()
+    }
 
     private func virtualDisplayProposal() -> VirtualDisplaySizer.Proposal? {
         VirtualDisplaySizer.proposal(forPane: stagePane, deviceScale: stagePaneScale, limits: displayLimits, prefersRetina: computer.prefersRetina)

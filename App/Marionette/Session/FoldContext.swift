@@ -35,6 +35,24 @@ struct FoldContext: Hashable {
         return FoldContext()
     }
 
+    /// Upright on a device without a fold, the laptop pose all the same: the picture at the top,
+    /// as wide as the screen and as tall as its shape makes it, and the deck in all the rest below
+    /// it. `size` is the container's, `insets` its safe area; the picture starts at the safe area's
+    /// top. Before the desktop has a size, its shape is taken to be the window's on its side.
+    static func upright(in size: CGSize, insets: EdgeInsets, pictureAspect: Double?) -> FoldContext {
+        let width = size.width + insets.leading + insets.trailing
+        let height = size.height + insets.top + insets.bottom
+        let aspect = pictureAspect ?? height / max(width, 1)
+        let picture = (width / max(aspect, 0.1)).rounded()
+        let thickness = 1.0
+        return FoldContext(pose: .docked, division: CGRect(x: 0, y: picture, width: size.width, height: thickness))
+    }
+
+    /// The window on its side, as the Mac's display is sized for it when upright.
+    static func landscapePane(in size: CGSize, insets: EdgeInsets) -> CGSize {
+        CGSize(width: size.height + insets.top + insets.bottom, height: size.width + insets.leading + insets.trailing)
+    }
+
     /// The context a `-MarionetteFoldOverride` argument stands for, in a container of the given size.
     static func simulated(_ override: FoldOverride, in size: CGSize) -> FoldContext {
         let thickness = 12.0

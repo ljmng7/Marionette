@@ -42,11 +42,14 @@ struct KeyboardAccessoryBar: View {
             ForEach(Self.arrowKeys, id: \.name) { entry in
                 SessionKeyCap(session: session, key: entry.key, title: "", name: entry.name, systemImage: entry.image)
             }
-            KeyCap(accessibilityName: String(localized: "Hide Keyboard"), onPress: {}, onRelease: { session.setInputPanel(.hidden) }) {
-                Image(systemName: "keyboard.chevron.compact.down")
-                    .font(.system(.callout, design: .rounded).weight(.semibold))
+            // Upright, the keyboard stays up: there is nothing to hide it with.
+            if !session.uiState.isDeckUpright {
+                KeyCap(accessibilityName: String(localized: "Hide Keyboard"), onPress: {}, onRelease: { session.setInputPanel(.hidden) }) {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(.callout, design: .rounded).weight(.semibold))
+                }
+                .accessibilityIdentifier("accessory-dismiss")
             }
-            .accessibilityIdentifier("accessory-dismiss")
         }
         .padding(6)
         .frame(height: KeyboardAccessoryView.height)

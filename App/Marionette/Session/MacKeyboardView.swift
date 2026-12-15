@@ -31,16 +31,19 @@ struct MacKeyboardView: View {
             }
         }
         .frame(width: layout.keys.width, height: layout.keys.height, alignment: .topLeading)
-        // The keyboard's body: the keys sit in a dark tray a little larger than they are.
+        // The keyboard's body: the keys sit in a dark tray a little larger than they are. Upright,
+        // they stand on the black around the picture instead.
         .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(LinearGradient(colors: [Color(white: 0.13), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [Color(white: 0.32), Color(white: 0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                }
-                .padding(-4)
-                .accessibilityHidden(true)
+            if !session.uiState.isDeckUpright {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(white: 0.13), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(LinearGradient(colors: [Color(white: 0.32), Color(white: 0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    }
+                    .padding(-4)
+                    .accessibilityHidden(true)
+            }
         }
         .environment(\.colorScheme, .dark)
         // Key width is bounded by the screen, so legends stop growing at the largest
@@ -51,12 +54,30 @@ struct MacKeyboardView: View {
         .accessibilityIdentifier("mac-keyboard")
     }
 
+    /// Upright, the keyboard's bottom corners sit in the screen's, so fn and → follow its curve,
+    /// less the deck's margin.
+    private func outerCorners(of key: MacKeyboardLayout.Key) -> (leading: Double, trailing: Double) {
+        guard session.uiState.isDeckUpright else { return (MagicKeyCap<EmptyView>.radius, MagicKeyCap<EmptyView>.radius) }
+        let screen = max(MagicKeyCap<EmptyView>.radius, Self.displayCornerRadius - 6)
+        return (key.id == "function" ? screen : MagicKeyCap<EmptyView>.radius, key.id == "rightArrow" ? screen : MagicKeyCap<EmptyView>.radius)
+    }
+
+    /// The radius of the screen's corners. UIKit does not publish it; a screen without rounded
+    /// corners has none.
+    private static var displayCornerRadius: Double {
+        let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        return (screen?.value(forKey: "_displayCornerRadius") as? Double) ?? 0
+    }
+
     @ViewBuilder
     private func keyCap(_ key: MacKeyboardLayout.Key, pressed: Bool) -> some View {
+        let corners = outerCorners(of: key)
         if case .modifier(let modifier) = key.role {
             let state = session.uiState.modifiers.state(of: modifier, side: key.modifierSide)
             MagicKeyCap(
                 isPressed: pressed,
+                bottomLeadingRadius: corners.leading,
+                bottomTrailingRadius: corners.trailing,
                 isLatched: state != .off,
                 isLocked: state == .locked,
                 accessibilityName: key.accessibilityName,
@@ -70,6 +91,8 @@ struct MacKeyboardView: View {
         } else {
             MagicKeyCap(
                 isPressed: pressed,
+                bottomLeadingRadius: corners.leading,
+                bottomTrailingRadius: corners.trailing,
                 accessibilityName: key.accessibilityName,
                 onPress: { session.pressMacKey(key.key) },
                 onRelease: { session.releaseMacKey(key.key) }
@@ -87,6 +110,8 @@ private struct MagicKeyCap<Label: View>: View {
     static var radius: Double { 5 }
 
     var isPressed: Bool
+    var bottomLeadingRadius = Self.radius
+    var bottomTrailingRadius = Self.radius
     /// A modifier that is down for the next key, or locked.
     var isLatched = false
     var isLocked = false
@@ -127,8 +152,14 @@ private struct MagicKeyCap<Label: View>: View {
             }
     }
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: Self.radius,
+            bottomLeadingRadius: bottomLeadingRadius,
+            bottomTrailingRadius: bottomTrailingRadius,
+            topTrailingRadius: Self.radius,
+            style: .continuous
+        )
     }
 
     private var capColor: Color {

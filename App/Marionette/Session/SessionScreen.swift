@@ -31,7 +31,9 @@ struct SessionScreen: View {
     }
     /// No title bar: the user's full screen, or a window smaller than the screen (iPad), where a
     /// session is always shown this way.
-    private var hidesTitleBar: Bool { showsRemoteDisplay && session.uiState.showsFullScreen }
+    /// Upright, with the deck below the picture, too: the picture goes right up to the status bar,
+    /// and Disconnect is in the control strip's More menu.
+    private var hidesTitleBar: Bool { showsRemoteDisplay && (session.uiState.showsFullScreen || session.uiState.isDeckUpright) }
     /// The user's full screen with the whole screen to itself: only then are the system's own
     /// overlays and gestures held back. A window has no clock or home indicator to hide, and its
     /// edges are not the screen's.
@@ -83,6 +85,7 @@ struct SessionScreen: View {
         }
         .onAppear {
             session.onFeedback = { [haptics] in haptics.play($0) }
+            session.uiState.uprightKeepsSystemKeyboard = UIDevice.current.userInterfaceIdiom == .phone
             ExternalDisplayController.shared.sessionAppeared(session)
         }
         .onDisappear {
@@ -121,7 +124,15 @@ struct SessionScreen: View {
         case .failed(let failure):
             FailureView(session: session, failure: failure)
         case .connected, .reconnecting, .ended:
-            SessionArrangement(foldOverride: launchOptions.foldOverride, onPoseChange: { session.setDeckDocked($0 == .docked) }) {
+            SessionArrangement(
+                foldOverride: launchOptions.foldOverride,
+                onPoseChange: { session.setDeckDocked($0 == .docked) },
+                docksUpright: session.externalDisplayMode != .externalOnly,
+                // An iPhone is too narrow for the Mac keyboard: upright, it keeps the system's.
+                uprightKeepsKeyboard: UIDevice.current.userInterfaceIdiom == .phone,
+                uprightPictureAspect: Self.aspect(of: session.uiState.viewport.contentSize),
+                onUprightPaneChange: { pane in session.setUprightPane(pane.map { ViewSize(width: $0.width, height: $0.height) }) }
+            ) {
                 RemoteDisplayStage(session: session, screenInsets: screenInsets)
             } deck: {
                 InputDeck(session: session)
@@ -129,6 +140,11 @@ struct SessionScreen: View {
         case .closed:
             Color.black.ignoresSafeArea()
         }
+    }
+
+    /// Width over height of the remote desktop, when it has a size.
+    private static func aspect(of size: PixelSize) -> Double? {
+        size.width > 0 && size.height > 0 ? Double(size.width) / Double(size.height) : nil
     }
 
     // MARK: Toolbar

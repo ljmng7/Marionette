@@ -25,6 +25,8 @@ struct ControlStrip: View {
     var trailingInset: CGFloat = 0
     /// The side the system stands its bars up along, if it does.
     var barEdge: HorizontalEdge?
+    /// On the upright deck's trackpad: a row in its top right corner.
+    var isDeckRow = false
 
     @Namespace private var glass
     @Environment(\.openWindow) private var openWindow
@@ -42,7 +44,7 @@ struct ControlStrip: View {
     /// A column in the side strip. Not while a keyboard or the deck is up: those take the full
     /// width, side strip included, and leave no height for a column above them.
     private var isVertical: Bool {
-        barEdge != nil && session.uiState.bottomObstruction == 0
+        !isDeckRow && barEdge != nil && session.uiState.bottomObstruction == 0
     }
 
     var body: some View {
@@ -64,7 +66,7 @@ struct ControlStrip: View {
                     if vertical {
                         // The column shares the side strip with the title bar's own buttons above
                         // it, except in full screen, where there are none.
-                        controls(vertical: true, compact: !ui.showsFullScreen)
+                        controls(vertical: true, compact: !isDeckRow && !ui.showsFullScreen)
                     } else {
                         ViewThatFits(in: .horizontal) {
                             controls(vertical: false, compact: false)
@@ -78,9 +80,10 @@ struct ControlStrip: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: vertical ? .infinity : nil, alignment: alignment(collapsed: collapsed, vertical: vertical))
-        .padding(.leading, sidePadding(.leading, vertical: vertical))
-        .padding(.trailing, sidePadding(.trailing, vertical: vertical))
-        .padding(.bottom, bottom)
+        .padding(.leading, isDeckRow ? 8 : sidePadding(.leading, vertical: vertical))
+        .padding(.trailing, isDeckRow ? 8 : sidePadding(.trailing, vertical: vertical))
+        .padding(.top, isDeckRow ? 8 : 0)
+        .padding(.bottom, isDeckRow ? 8 : bottom)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: collapsed)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: vertical)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: ui.isControlsHandleVisible)
@@ -92,6 +95,7 @@ struct ControlStrip: View {
     }
 
     private func alignment(collapsed: Bool, vertical: Bool) -> Alignment {
+        if isDeckRow { return .topTrailing }
         if vertical { return barEdge == .leading ? .bottomLeading : .bottomTrailing }
         return .trailing
     }
@@ -129,8 +133,12 @@ struct ControlStrip: View {
         let ui = session.uiState
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         return layout {
-            inputModeButton
-            inputPanelButton
+            // Upright, the picture is touched, the deck is the trackpad and its Mac keyboard is
+            // always there: nothing to switch.
+            if !ui.isDeckUpright {
+                inputModeButton
+                inputPanelButton
+            }
             if session.acceptsInput {
                 SessionPasteControl(session: session, tipArrowEdge: vertical ? (barEdge == .leading ? .leading : .trailing) : .bottom)
             }

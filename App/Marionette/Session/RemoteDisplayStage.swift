@@ -92,7 +92,9 @@ struct RemoteDisplayStage: View {
                             trailingInset: insets.trailing,
                             barEdge: edge
                         )
-                    } else {
+                    } else if !session.uiState.isDeckUpright {
+                        // Upright, the strip is at the top of the deck's trackpad instead, clear of the
+                        // picture's Dock.
                         ControlStrip(
                             session: session,
                             bottomInset: insets.bottom,

@@ -15,32 +15,45 @@ import MarionetteKit
 /// Earlier systems, which have no fold, get the same two views in a `ZStack`.
 struct SessionArrangement<Stage: View, Deck: View>: View {
     var foldOverride: FoldOverride?
-    /// Told the pose whenever it changes, so that bars outside the arrangement can follow it.
+    /// Told the fold's pose whenever it changes, so that bars outside the arrangement can follow it.
+    /// Upright without a fold, which is laid out like the laptop pose, counts as flat here.
     var onPoseChange: (FoldContext.Pose) -> Void = { _ in }
+    /// Upright on a device without a fold: the picture at the top, the deck below it.
+    var docksUpright = false
+    /// Upright, the system keyboard stays up and the deck sits above it, not under it.
+    var uprightKeepsKeyboard = false
+    /// Width over height of the picture shown upright, so that the deck starts where it ends.
+    var uprightPictureAspect: Double?
+    /// Told the window on its side while upright and docked, and `nil` otherwise.
+    var onUprightPaneChange: (CGSize?) -> Void = { _ in }
     @ViewBuilder var stage: Stage
     @ViewBuilder var deck: Deck
 
     var body: some View {
         GeometryReader { proxy in
-            let context = foldOverride.map { FoldContext.simulated($0, in: proxy.size) } ?? FoldContext.resolve(proxy)
+            let resolved = foldOverride.map { FoldContext.simulated($0, in: proxy.size) } ?? FoldContext.resolve(proxy)
+            let isUpright = docksUpright && foldOverride == nil && resolved.pose == .flat && proxy.size.height > proxy.size.width
+            let context = isUpright ? FoldContext.upright(in: proxy.size, insets: proxy.safeAreaInsets, pictureAspect: uprightPictureAspect) : resolved
+            let uprightPane = isUpright ? FoldContext.landscapePane(in: proxy.size, insets: proxy.safeAreaInsets) : nil
             Group {
                 if foldOverride != nil {
                     SimulatedFoldArrangement(context: context) { stage } deck: { deck }
                 } else if context.pose == .docked {
                     // Laid out here from the reported fold rather than by the overlay style's own
                     // transition, which on iPhone Duo leaves the deck filling the screen, its top empty.
-                    DockedArrangement(context: context) { stage } deck: { deck }
+                    DockedArrangement(context: context, keepsKeyboard: isUpright && uprightKeepsKeyboard) { stage } deck: { deck }
                         .environment(\.foldContext, context)
                 } else {
                     systemArrangement
                         .environment(\.foldContext, context)
                 }
             }
-            .onChange(of: context.pose, initial: true) { _, pose in onPoseChange(pose) }
+            .onChange(of: uprightPane, initial: true) { _, pane in onUprightPaneChange(pane) }
+            .onChange(of: resolved.pose, initial: true) { _, pose in onPoseChange(pose) }
         }
-        // The stand-in's fold is half the height offered here; a real fold does not move when a
-        // keyboard comes up.
-        .ignoresSafeArea(foldOverride == nil ? [] : .keyboard)
+        // The stand-in's fold is half the height offered here, and so is the upright layout's
+        // division: neither moves when a keyboard comes up. (A real fold does not either.)
+        .ignoresSafeArea(foldOverride == nil && (!docksUpright || uprightKeepsKeyboard) ? [] : .keyboard)
     }
 
     @ViewBuilder
@@ -111,6 +124,8 @@ private struct SimulatedFoldArrangement<Stage: View, Deck: View>: View {
 /// its pane whatever the system's own arrangement would have done.
 private struct DockedArrangement<Stage: View, Deck: View>: View {
     let context: FoldContext
+    /// The deck stops above a system keyboard that stays up, rather than lie under it.
+    var keepsKeyboard = false
     @ViewBuilder var stage: Stage
     @ViewBuilder var deck: Deck
 
@@ -130,6 +145,6 @@ private struct DockedArrangement<Stage: View, Deck: View>: View {
         }
         // The panes are the fold's, whatever comes up over them: a system keyboard covers the deck
         // rather than squeeze both panes into what it leaves above itself.
-        .ignoresSafeArea(.keyboard)
+        .ignoresSafeArea(keepsKeyboard ? [] : .keyboard)
     }
 }

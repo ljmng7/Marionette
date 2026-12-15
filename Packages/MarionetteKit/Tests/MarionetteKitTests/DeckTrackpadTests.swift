@@ -40,6 +40,16 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
 }
 
 @Suite struct DeckLayoutTests {
+    @Test func keysAtTheBottomLeaveOneTrackpadAboveThem() {
+        let layout = DeckLayout(in: ViewSize(width: 834, height: 520), keysAtBottom: true)
+        #expect(abs(layout.keys.maxY - 520) < 1)
+        #expect(layout.trackpadRegions.count == 1)
+        #expect(layout.trackpadRegions[0].minY == 0)
+        #expect(layout.trackpadRegions[0].maxY == layout.keys.minY - DeckLayout.keySpacing)
+        let heights = Set(layout.keyFrames.filter { $0.key.half == nil }.map { $0.frame.height.rounded() })
+        #expect(heights.count == 1)
+    }
+
     @Test func withRoomAboveAndBelowTheKeysBothBandsAreTrackpad() {
         let size = Surface.duoLaptopPose
         let layout = DeckLayout(in: size)
