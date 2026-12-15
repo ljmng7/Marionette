@@ -312,6 +312,56 @@ private func isFinite(_ model: ViewportModel) -> Bool {
         #expect(model.contentFrame.minY == 275)
     }
 
+    @Test func fittingClearOfTheKeyboardShrinksTheDesktopAboveIt() {
+        var model = viewport(1200, 900)
+        model.fitsClearOfObstructions = true
+        #expect(model.scale == 1.5)
+
+        model.obstructionInsets = ViewInsets(bottom: 300)
+        #expect(model.mode == .fit)
+        #expect(model.scale == 1)
+        #expect(model.contentFrame == ViewRect(x: 200, y: 0, width: 800, height: 600))
+        #expect(!model.isPannable)
+
+        model.obstructionInsets = .zero
+        #expect(model.scale == 1.5)
+        #expect(model.contentFrame == ViewRect(x: 0, y: 0, width: 1200, height: 900))
+    }
+
+    @Test func aTopMarginPutsALetterboxedDesktopAtTheTop() {
+        var model = viewport(400, 800)
+        #expect(model.contentFrame.minY == 250)
+        model.topMargin = 60
+        #expect(model.contentFrame.minY == 60)
+        // Where the keyboard leaves just room for it, it moves up to stay above the keyboard.
+        model.obstructionInsets = ViewInsets(bottom: 500)
+        #expect(model.contentFrame.minY == 0)
+        model.obstructionInsets = .zero
+        model.topMargin = nil
+        #expect(model.contentFrame.minY == 250)
+    }
+
+    @Test func aKeyboardShrinksTheDesktopHoweverLittleRoomItLeavesUntilTooLittle() {
+        var model = viewport(1200, 900)
+        model.fitsClearOfObstructions = true
+        model.obstructionInsets = ViewInsets(bottom: 600)   // 300 points left
+        #expect(model.scale == 0.5)
+        #expect(!model.isPannable)
+        model.obstructionInsets = ViewInsets(bottom: 800)   // 100 points: too little, so it is covered
+        #expect(model.scale == 1.5)
+        #expect(model.isPannable)
+        #expect(model.contentFrame.minY == 0)
+    }
+
+    @Test func fittingClearOfTheKeyboardLeavesAZoomAlone() {
+        var model = viewport(1200, 900)
+        model.fitsClearOfObstructions = true
+        model.setScale(3, around: ViewPoint(x: 600, y: 450))
+        model.obstructionInsets = ViewInsets(bottom: 300)
+        #expect(model.mode == .free)
+        #expect(model.scale == 3)
+    }
+
     @Test func tallKeyboardMakesFitPannableSoTheDockStaysReachable() {
         var model = viewport(400, 800)
         model.safeAreaInsets = ViewInsets(top: 100, bottom: 50)

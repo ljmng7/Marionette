@@ -207,6 +207,8 @@ public final class SessionModel: Identifiable {
     /// A running tally of what has been sent, for accessibility and tests.
     @ObservationIgnored public private(set) var inputTally = InputTally()
     @ObservationIgnored private var stageSafeArea = ViewInsets.zero
+    /// How far down the stage the bars reach: a desktop placed at the top goes below them.
+    @ObservationIgnored private var stageTopClearance = 0.0
     @ObservationIgnored private var controlsCollapsedBeforeDocking: Bool?
     /// The panel shown before folding like a laptop; it comes back on unfolding, whatever the lower
     /// pane held meanwhile.
@@ -258,6 +260,9 @@ public final class SessionModel: Identifiable {
         isAudioMuted = dependencies.mutesAudio || preferences.isAudioMuted
         isHDREnabled = preferences.isHDREnabled
         uiState = SessionUIState(preferences: preferences)
+        // The keyboard and the input deck push a fitted desktop up and make it smaller, rather than
+        // cover its lower part.
+        uiState.viewport.fitsClearOfObstructions = true
         lastShownPanel = preferences.inputPanel == .hidden ? preferences.defaultInputPanel : preferences.inputPanel
         inputPreferences = preferences
         let gestures = preferences.gestureConfiguration
@@ -1046,7 +1051,28 @@ public final class SessionModel: Identifiable {
         guard mode != uiState.inputMode, externalDisplayMode != .externalOnly else { return }
         cancelGestures()
         uiState.inputMode = mode
+        placeDesktopForInputMode()
         savePreferences()
+    }
+
+    /// How far down the stage the bars and the camera housing reach.
+    public func setStageTopClearance(_ top: Double) {
+        stageTopClearance = max(0, top)
+        placeDesktopForInputMode()
+        updateObstruction()
+    }
+
+    /// As a trackpad, or while the keyboard or the deck is up, a desktop with room above and below
+    /// it sits at the top, like a laptop's screen, and the room it leaves is all below it.
+    /// Otherwise it is centred.
+    private func placeDesktopForInputMode() {
+        // Both input modes show the picture the same way, filling the screen; only something over
+        // its lower part (a keyboard, the deck) takes it to the top.
+        let atTop = uiState.bottomObstruction > 0
+        let margin: Double? = atTop ? stageTopClearance : nil
+        guard uiState.viewport.topMargin != margin else { return }
+        uiState.viewport.topMargin = margin
+        pushGeometry()
     }
 
     public func toggleInputMode() {
@@ -1224,8 +1250,17 @@ public final class SessionModel: Identifiable {
     }
 
     private func updateObstruction() {
-        let insets = ViewInsets(bottom: max(keyboardOverlap, deckOverlap))
-        if insets.bottom != uiState.bottomObstruction { uiState.bottomObstruction = insets.bottom }
+        let bottom = max(keyboardOverlap, deckOverlap)
+        if bottom != uiState.bottomObstruction {
+            uiState.bottomObstruction = bottom
+            placeDesktopForInputMode()
+        }
+        var insets = ViewInsets(bottom: bottom)
+        if bottom > 0 {
+            // The desktop made smaller to fit above the keyboard keeps clear of the bars above it,
+            // so its menu bar shows. The control strip standing on the keyboard floats over it.
+            insets.top = stageTopClearance
+        }
         guard insets != uiState.viewport.obstructionInsets else { return }
         uiState.viewport.obstructionInsets = insets
         if acceptsInput, uiState.inputMode == .trackpad || insets.bottom > 0 {
@@ -1525,6 +1560,7 @@ public final class SessionModel: Identifiable {
                 uiState.inputMode = previous
             }
         }
+        placeDesktopForInputMode()
         updateExternalRenderer(restart: false)
         if wasExternalOnly != (mode == .externalOnly) { paneChanged() }
     }

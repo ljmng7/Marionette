@@ -107,6 +107,9 @@ struct RemoteDisplayStage: View {
             .onChange(of: metrics, initial: true) { _, new in
                 session.stageLayoutChanged(size: new.size, safeArea: new.insets, deviceScale: new.scale)
             }
+            .onChange(of: insets.top, initial: true) { _, top in
+                session.setStageTopClearance(top)
+            }
         }
         // The keyboard must not resize the stage; the viewport model slides the desktop instead.
         .ignoresSafeArea(isDocked ? [] : .keyboard)

@@ -366,13 +366,14 @@ import Testing
         next.disconnect()
     }
 
-    @Test func theKeyboardSlidesAFittedDesktopUpWithoutRescalingIt() async throws {
+    @Test func theKeyboardShrinksAFittedDesktopToKeepItClear() async throws {
         let fixture = try Fixture()
         let model = try await fixture.connectedModel()
         let before = model.uiState.viewport
         model.setKeyboardOverlap(140)
         let after = model.uiState.viewport
-        #expect(after.scale == before.scale)
+        #expect(after.mode == .fit)
+        #expect(after.scale <= before.scale)
         #expect(after.contentFrame.maxY <= 300 - 140 + 0.5 || after.isPannable)
         model.setKeyboardOverlap(0)
         #expect(model.uiState.viewport.contentFrame == before.contentFrame)

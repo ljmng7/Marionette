@@ -10,7 +10,8 @@ public import RemoteDesktopCore
 /// re-clamps, so the model is always self-consistent.
 ///
 /// Rules:
-/// - *Fit* letterboxes inside the safe area only; the software keyboard never rescales the desktop.
+/// - *Fit* letterboxes inside the safe area. The software keyboard rescales the desktop only with
+///   ``fitsClearOfObstructions``, and then only while it leaves room for a usable desktop.
 /// - *Fill* covers the whole view, edge to edge.
 /// - On each axis the content is clamped against ``availableRect``: content that fits is centred in
 ///   it (so a letterboxed desktop slides up when the keyboard appears); larger content may be panned
@@ -36,6 +37,8 @@ public struct ViewportModel: Sendable, Hashable, Codable {
         var deviceScale: Double
         var safeAreaInsets = ViewInsets.zero
         var obstructionInsets = ViewInsets.zero
+        var fitsClearOfObstructions = false
+        var topMargin: Double?
 
         var bounds: ViewRect { ViewRect(size: viewSize.isEmpty ? .zero : viewSize) }
         var safeRect: ViewRect { bounds.inset(by: safeAreaInsets) }
@@ -45,9 +48,18 @@ public struct ViewportModel: Sendable, Hashable, Codable {
         var contentHeight: Double { Double(max(contentSize.height, 0)) }
 
         var fitScale: Double {
-            let safe = safeRect
-            guard !contentSize.isEmpty, safe.width > 0, safe.height > 0 else { return 1 }
-            return ViewportModel.usable(min(safe.width / contentWidth, safe.height / contentHeight))
+            let safe = scaleToFit(safeRect)
+            guard fitsClearOfObstructions, obstructionInsets != .zero else { return safe }
+            // In less room than this (a phone on its side) the desktop would be too small to use:
+            // it stays as it is and the keyboard covers it.
+            let available = availableRect
+            guard available.height >= ViewportModel.minimumClearHeight else { return safe }
+            return min(scaleToFit(available), safe)
+        }
+
+        private func scaleToFit(_ rect: ViewRect) -> Double {
+            guard !contentSize.isEmpty, rect.width > 0, rect.height > 0 else { return 1 }
+            return ViewportModel.usable(min(rect.width / contentWidth, rect.height / contentHeight))
         }
 
         var fillScale: Double {
@@ -86,11 +98,26 @@ public struct ViewportModel: Sendable, Hashable, Codable {
         set { update(recentres: false) { $0.safeAreaInsets = newValue } }
     }
 
-    /// Things that cover the view temporarily, such as the software keyboard. Never changes the
-    /// scale; only where the content may sit.
+    /// Things that cover the view temporarily, such as the software keyboard. Change where the
+    /// content may sit, and its scale too with ``fitsClearOfObstructions``.
     public var obstructionInsets: ViewInsets {
         get { inputs.obstructionInsets }
         set { update(recentres: false) { $0.obstructionInsets = newValue } }
+    }
+
+    /// *Fit* shrinks the desktop to keep it clear of ``obstructionInsets``, so that nothing of it is
+    /// under the keyboard, as long as the room they leave is at least ``minimumClearHeight`` tall.
+    public var fitsClearOfObstructions: Bool {
+        get { inputs.fitsClearOfObstructions }
+        set { update(recentres: false) { $0.fitsClearOfObstructions = newValue } }
+    }
+
+    /// Where content that fits the available height sits: `nil` centres it; a value puts its top
+    /// edge this far below the top of the view (or at the top of the available area, if lower), so
+    /// that the room left over is all below it.
+    public var topMargin: Double? {
+        get { inputs.topMargin }
+        set { update(recentres: false) { $0.topMargin = newValue.map { $0.isFinite ? max($0, 0) : 0 } } }
     }
 
     // MARK: State
@@ -261,6 +288,9 @@ public struct ViewportModel: Sendable, Hashable, Codable {
 
     // MARK: Internals
 
+    /// The least height, in points, a desktop is made smaller to fit above the keyboard.
+    public static let minimumClearHeight = 150.0
+
     /// Half a hundredth of a point: below anything visible, above floating-point noise.
     private static let tolerance = 0.005
 
@@ -283,16 +313,17 @@ public struct ViewportModel: Sendable, Hashable, Codable {
     private func clampedOrigin(_ proposed: ViewPoint) -> ViewPoint {
         let available = availableRect
         let frame = contentFrame
-        func axis(_ value: Double, lower: Double, upper: Double, extent: Double) -> Double {
+        func axis(_ value: Double, lower: Double, upper: Double, extent: Double, leading: Double? = nil) -> Double {
             let room = upper - lower
             if extent <= room + Self.tolerance {
+                if let leading { return min(max(lower, leading), upper - extent) }
                 return lower + (room - extent) / 2
             }
             return min(lower, max(upper - extent, value))
         }
         return ViewPoint(
             x: axis(proposed.x, lower: available.minX, upper: available.maxX, extent: frame.width),
-            y: axis(proposed.y, lower: available.minY, upper: available.maxY, extent: frame.height)
+            y: axis(proposed.y, lower: available.minY, upper: available.maxY, extent: frame.height, leading: inputs.topMargin)
         )
     }
 
