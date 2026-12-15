@@ -12,8 +12,6 @@ import MarionetteKit
 /// opens Files.
 struct TransferIndicator: View {
     let activity: TransferQueue.Activity
-    /// Stacked, for the strip standing up as a column.
-    var vertical = false
     var action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,9 +50,8 @@ struct TransferIndicator: View {
     }
 
     var body: some View {
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 5))
         Button(action: action) {
-            layout {
+            HStack(spacing: 5) {
                 ZStack {
                     Circle()
                         .stroke(.primary.opacity(0.25), lineWidth: 2.5)
@@ -76,7 +73,7 @@ struct TransferIndicator: View {
                         .foregroundStyle(.primary)
                 }
             }
-            .padding(vertical ? .vertical : .horizontal, 9)
+            .padding(.horizontal, 9)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.capsule)
         }

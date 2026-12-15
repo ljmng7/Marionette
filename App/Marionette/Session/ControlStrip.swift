@@ -7,24 +7,26 @@ import SwiftUI
 import UIKit
 import MarionetteKit
 
-/// The session's controls: a Liquid Glass strip floating over the remote display, always above the
-/// keyboard or the deck.
+/// The session's controls: Liquid Glass floating over the remote display, always above the keyboard
+/// or the deck.
 ///
-/// A glass capsule of plain glyphs and a separate glass fold button share one
-/// `GlassEffectContainer`, so they morph as one material. Folded, only the button remains; it fades
-/// after a few seconds without a touch (so nothing is left over the picture when a mouse is used)
-/// and returns on a touch. ``TransferIndicator`` joins them while files move.
+/// Three buttons stay in a column in the bottom right corner: the fold button, and below it, in a
+/// capsule of their own, the touch mode and the keyboard. The fold button opens the rest of the
+/// controls as a row to its left, so the three never move. Where a keyboard or the deck leaves no
+/// height for the column, the capsule goes beside the fold button instead. ``TransferIndicator``
+/// joins the row while files move.
 ///
-/// Where the system stands its bars along one side (outer display of a closed iPhone Duo), the strip
-/// is a column at the bottom of that side strip; otherwise it is centred at the bottom.
+/// On the upright deck's trackpad there is nothing to switch, so only the fold button and its row are
+/// there; folded, the button fades after a few seconds without a touch and returns on one.
 struct ControlStrip: View {
     let session: SessionModel
-    /// The system's own reserve at the bottom of the screen (the home indicator's strip).
-    var bottomInset: CGFloat = 0
+    /// The whole stage's height, and how much of its top the status bar and camera housing take.
+    var stageHeight: CGFloat = 0
+    var topInset: CGFloat = 0
     var leadingInset: CGFloat = 0
-    var trailingInset: CGFloat = 0
-    /// The side the system stands its bars up along, if it does.
-    var barEdge: HorizontalEdge?
+    /// The camera housing's reserve, when it is on the strip's side of the screen. The system
+    /// reserves the same on the side without it, and at the home indicator, where the strip needs none.
+    var housingInset: CGFloat = 0
     /// On the upright deck's trackpad: a row in its top right corner.
     var isDeckRow = false
 
@@ -34,58 +36,40 @@ struct ControlStrip: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.foldContext) private var fold
 
+    private static let margin: CGFloat = 10
+    private static let spacing: CGFloat = 10
+    /// The fold button, the gap and the two buttons' capsule.
+    private static let columnHeight: CGFloat = 44 + spacing + 102
+
     /// Held like a book, the fold runs down the screen: the strip keeps to the half after it rather
     /// than sit across it.
     private var foldClearance: CGFloat {
         guard fold.pose == .book, let division = fold.division else { return 0 }
-        return division.maxX
-    }
-
-    /// A column in the side strip. Not while a keyboard or the deck is up: those take the full
-    /// width, side strip included, and leave no height for a column above them.
-    private var isVertical: Bool {
-        !isDeckRow && barEdge != nil && session.uiState.bottomObstruction == 0
+        return division.maxX + 8
     }
 
     var body: some View {
         let ui = session.uiState
         let collapsed = ui.areControlsCollapsed
-        let vertical = isVertical
-        // In full screen there is no home indicator to keep clear of.
-        let rest = ui.showsFullScreen ? 10 : bottomInset + 4
-        let bottom = max(ui.bottomObstruction + 8, rest)
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        GlassEffectContainer(spacing: 10) {
+        let bottom = max(ui.bottomObstruction + 8, Self.margin)
+        let isColumn = !isDeckRow && stageHeight - max(topInset, Self.margin) - bottom >= Self.columnHeight
+        let layout = isColumn
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Self.spacing))
+            : AnyLayout(HStackLayout(spacing: Self.spacing))
+        GlassEffectContainer(spacing: Self.spacing) {
             layout {
-                // Before the controls, so that the fold button keeps its place at the end.
-                if session.transfers.hasActivity {
-                    StripTransferIndicator(session: session, vertical: vertical)
-                        .glassEffectID("transfers", in: glass)
-                }
-                if !collapsed {
-                    if vertical {
-                        // The column shares the side strip with the title bar's own buttons above
-                        // it, except in full screen, where there are none.
-                        controls(vertical: true, compact: !isDeckRow && !ui.showsFullScreen)
-                    } else {
-                        ViewThatFits(in: .horizontal) {
-                            controls(vertical: false, compact: false)
-                            controls(vertical: false, compact: true)
-                        }
-                    }
-                }
-                // Faded means removed: a merely transparent view stops taking taps once shown again.
-                // With VoiceOver it stays, since the touch that brings it back cannot be found by ear.
-                if !collapsed || ui.isControlsHandleVisible || voiceOverEnabled { foldButton(collapsed: collapsed, vertical: vertical) }
+                foldingRow(collapsed: collapsed)
+                if !isDeckRow { inputControls(vertical: isColumn) }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: vertical ? .infinity : nil, alignment: alignment(collapsed: collapsed, vertical: vertical))
-        .padding(.leading, isDeckRow ? 8 : sidePadding(.leading, vertical: vertical))
-        .padding(.trailing, isDeckRow ? 8 : sidePadding(.trailing, vertical: vertical))
+        .padding(.leading, isDeckRow ? 8 : max(12 + leadingInset, foldClearance))
+        .padding(.trailing, isDeckRow ? 8 : max(housingInset, Self.margin))
         .padding(.top, isDeckRow ? 8 : 0)
         .padding(.bottom, isDeckRow ? 8 : bottom)
+        // The whole stage, so that the caller's `ignoresSafeArea` measures from the screen's edge.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isDeckRow ? .topTrailing : .bottomTrailing)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: collapsed)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: vertical)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: isColumn)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: ui.isControlsHandleVisible)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: session.transfers.hasActivity)
         .animation(reduceMotion ? nil : .snappy, value: bottom)
@@ -94,28 +78,45 @@ struct ControlStrip: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private func alignment(collapsed: Bool, vertical: Bool) -> Alignment {
-        if isDeckRow { return .topTrailing }
-        if vertical { return barEdge == .leading ? .bottomLeading : .bottomTrailing }
-        return .trailing
-    }
-
-    /// As a column, the strip is centred in the side strip the system reserves for its bar. Across
-    /// the screen in full screen, that reserve holds no bar, so the strip centres on the whole width.
-    private func sidePadding(_ side: HorizontalEdge, vertical: Bool) -> CGFloat {
-        var inset = side == .leading ? leadingInset : trailingInset
-        if vertical, side == barEdge { return max((inset - 44) / 2, 10) }
-        if side == barEdge, session.uiState.showsFullScreen { inset = 0 }
-        if side == .leading { return max(12 + inset, vertical ? 0 : foldClearance + 8) }
-        return 12 + inset
-    }
-
     // MARK: Pieces
 
-    private func foldButton(collapsed: Bool, vertical: Bool) -> some View {
-        let symbol = vertical
-            ? (collapsed ? "chevron.up" : "chevron.down")
-            : (collapsed ? "chevron.backward" : "chevron.forward")
+    /// The fold button, with what it folds away to its left.
+    private func foldingRow(collapsed: Bool) -> some View {
+        HStack(spacing: Self.spacing) {
+            if session.transfers.hasActivity {
+                StripTransferIndicator(session: session)
+                    .glassEffectID("transfers", in: glass)
+            }
+            if !collapsed {
+                ViewThatFits(in: .horizontal) {
+                    controls(compact: false)
+                    controls(compact: true)
+                }
+            }
+            // Faded means removed: a merely transparent view stops taking taps once shown again.
+            // With VoiceOver it stays, since the touch that brings it back cannot be found by ear.
+            if !isDeckRow || !collapsed || session.uiState.isControlsHandleVisible || voiceOverEnabled {
+                foldButton(collapsed: collapsed)
+            }
+        }
+    }
+
+    /// Touch mode and keyboard, always at hand.
+    private func inputControls(vertical: Bool) -> some View {
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        return layout {
+            inputModeButton
+            inputPanelButton
+        }
+        .padding(vertical ? .vertical : .horizontal, 6)
+        .glassEffect(.regular, in: .capsule)
+        .glassEffectID("input", in: glass)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("input-controls")
+    }
+
+    private func foldButton(collapsed: Bool) -> some View {
+        let symbol = collapsed ? "chevron.backward" : "chevron.forward"
         return Button {
             session.setControlsCollapsed(!collapsed)
         } label: {
@@ -129,20 +130,13 @@ struct ControlStrip: View {
         .accessibilityIdentifier(collapsed ? "expand-controls" : "collapse-controls")
     }
 
-    private func controls(vertical: Bool, compact: Bool) -> some View {
+    private func controls(compact: Bool) -> some View {
         let ui = session.uiState
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
-        return layout {
-            // Upright, the picture is touched, the deck is the trackpad and its Mac keyboard is
-            // always there: nothing to switch.
-            if !ui.isDeckUpright {
-                inputModeButton
-                inputPanelButton
-            }
+        return HStack(spacing: 2) {
             if session.acceptsInput {
-                SessionPasteControl(session: session, tipArrowEdge: vertical ? (barEdge == .leading ? .leading : .trailing) : .bottom)
+                SessionPasteControl(session: session)
+                StripDivider()
             }
-            StripDivider(vertical: vertical)
             // Screen Sharing's two zooms: Scale to Fit, which keeps the picture fitted through
             // rotations and folds, and Actual Size, a zoom like any other.
             if !compact {
@@ -152,10 +146,10 @@ struct ControlStrip: View {
             item("Scale to Fit", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { session.setScaleToFit(true) }
                 .disabled(ui.zoomMode == .fit)
                 .accessibilityIdentifier("scale-to-fit")
-            StripDivider(vertical: vertical)
+            StripDivider()
             moreMenu
         }
-        .padding(vertical ? .vertical : .horizontal, 6)
+        .padding(.horizontal, 6)
         .glassEffect(.regular, in: .capsule)
         .glassEffectID("controls", in: glass)
         .accessibilityElement(children: .contain)
@@ -352,13 +346,11 @@ struct StripButtonStyle: ButtonStyle {
 }
 
 private struct StripDivider: View {
-    let vertical: Bool
-
     var body: some View {
         Capsule()
             .fill(.white.opacity(0.25))
-            .frame(width: vertical ? 22 : 1, height: vertical ? 1 : 22)
-            .padding(vertical ? .vertical : .horizontal, 4)
+            .frame(width: 1, height: 22)
+            .padding(.horizontal, 4)
             .accessibilityHidden(true)
     }
 }
@@ -367,11 +359,10 @@ private struct StripDivider: View {
 /// the strip and its menus.
 private struct StripTransferIndicator: View {
     let session: SessionModel
-    let vertical: Bool
 
     var body: some View {
         if let activity = session.transfers.activity {
-            TransferIndicator(activity: activity, vertical: vertical) { session.setFilesPresented(true) }
+            TransferIndicator(activity: activity) { session.setFilesPresented(true) }
         }
     }
 }

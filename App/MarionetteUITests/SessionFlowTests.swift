@@ -584,16 +584,44 @@ final class SessionFlowTests: XCTestCase {
     }
 
     @MainActor
-    func testControlStripFoldsAndOpens() {
+    func testControlStripOpensToTheLeftOfButtonsThatStay() {
+        // Upright, the strip is on the deck and has nothing to switch.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication.marionette(autoConnect: true)
         app.remoteDisplay.waitToExist()
         XCTAssertTrue(app.waitForRemoteDisplay(containing: "High Performance"))
-        app.buttons["collapse-controls"].waitToExist().tap()
+        let mode = app.buttons["toggle-input-mode"].waitToExist()
+        let keyboard = app.buttons["input-panel"].waitToExist()
         let handle = app.buttons["expand-controls"].waitToExist()
-        XCTAssertTrue(app.buttons["more-menu"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["more-menu"].exists)
+        XCTAssertFalse(app.buttons["floating-input-mode"].exists)
+
+        // From the top: fold button, touch mode, keyboard, in the bottom right corner.
+        let (foldFrame, modeFrame, keyboardFrame) = (handle.frame, mode.frame, keyboard.frame)
+        XCTAssertLessThan(foldFrame.maxY, modeFrame.minY)
+        XCTAssertLessThanOrEqual(modeFrame.maxY, keyboardFrame.minY)
+        XCTAssertEqual(foldFrame.midX, modeFrame.midX, accuracy: 1)
+        XCTAssertEqual(modeFrame.midX, keyboardFrame.midX, accuracy: 1)
+        XCTAssertGreaterThan(keyboardFrame.maxY, app.frame.maxY - 20, "the home indicator's strip is not kept clear")
+
         handle.tap()
         app.buttons["more-menu"].waitToExist()
-        // Folding and opening the strip clicks nothing on the Mac.
+        let collapse = app.buttons["collapse-controls"].waitToExist()
+        XCTAssertLessThan(app.element("control-strip").frame.maxX, collapse.frame.minX)
+        XCTAssertEqual(collapse.frame.midX, foldFrame.midX, accuracy: 1)
+        XCTAssertEqual(collapse.frame.midY, foldFrame.midY, accuracy: 1)
+        XCTAssertEqual(mode.frame, modeFrame)
+        XCTAssertEqual(keyboard.frame, keyboardFrame)
+        collapse.tap()
+        XCTAssertTrue(app.buttons["more-menu"].waitForNonExistence(timeout: 5))
+
+        keyboard.tap()
+        app.element("keyboard-accessory").waitToExist()
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertLessThanOrEqual(keyboard.frame.maxY, app.element("keyboard-accessory").frame.minY)
+        XCTAssertGreaterThanOrEqual(app.buttons["expand-controls"].frame.minY, 0)
+        // None of this clicks anything on the Mac.
         XCTAssertTrue((app.remoteDisplay.value as? String ?? "").contains("0 clicks"))
     }
 

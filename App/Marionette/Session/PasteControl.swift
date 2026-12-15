@@ -23,9 +23,6 @@ struct SessionPasteControl: View {
     let session: SessionModel
     /// The bar above the keyboard draws its controls as key caps.
     var isKeyCap = false
-    /// The side of the tip its arrow is on: the side the glyph is on, seen from the tip. The tip
-    /// stands above a strip that runs across the screen, and beside one that is a column.
-    var tipArrowEdge: Edge = .bottom
 
     @State private var hasText = false
     private let optionsTip = PasteOptionsTip()
@@ -83,7 +80,7 @@ struct SessionPasteControl: View {
                         .accessibilityIdentifier("paste-login-password")
                 }
             }
-            .overlay(alignment: tipAlignment) { tip }
+            .overlay(alignment: .top) { tip }
             .animation(.snappy, value: hasNews)
         }
     }
@@ -94,25 +91,15 @@ struct SessionPasteControl: View {
         action()
     }
 
-    private var tipAlignment: Alignment {
-        switch tipArrowEdge {
-        case .leading: .trailing
-        case .trailing: .leading
-        case .top, .bottom: .top
-        }
-    }
-
-    /// The tip, laid out beyond the glyph's own bounds with its arrow at the glyph.
+    /// The tip, laid out above the glyph, beyond its bounds, with its arrow at the glyph.
     ///
     /// In place rather than as a popover: while a popover is up, the first touch anywhere only
     /// dismisses it, and the press and hold this tip asks for would open nothing.
     private var tip: some View {
-        TipView(optionsTip, arrowEdge: tipArrowEdge)
+        TipView(optionsTip, arrowEdge: .bottom)
             .frame(width: 230)
             .fixedSize(horizontal: false, vertical: true)
             .alignmentGuide(.top) { $0[.bottom] + 4 }
-            .alignmentGuide(HorizontalAlignment.leading) { $0[.trailing] + 4 }
-            .alignmentGuide(HorizontalAlignment.trailing) { $0[.leading] - 4 }
     }
 
     private var dot: some View {

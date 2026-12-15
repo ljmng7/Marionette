@@ -24,6 +24,8 @@ struct RemoteDisplayStage: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.launchOptions) private var launchOptions
     @Environment(\.foldContext) private var fold
+    /// The side of the screen an iPhone's camera housing is on, when it lies on its side.
+    @State private var housingEdge: HorizontalEdge?
 
     /// Folded like a laptop the stage has the pane above the fold and nothing under it: below are
     /// the fold and the other pane, where a system keyboard comes up with its edge against this
@@ -97,10 +99,10 @@ struct RemoteDisplayStage: View {
                         // picture's Dock.
                         ControlStrip(
                             session: session,
-                            bottomInset: insets.bottom,
+                            stageHeight: metrics.size.height,
+                            topInset: insets.top,
                             leadingInset: insets.leading,
-                            trailingInset: insets.trailing,
-                            barEdge: edge
+                            housingInset: housingEdge == .trailing ? insets.trailing : 0
                         )
                     }
                 }
@@ -116,6 +118,7 @@ struct RemoteDisplayStage: View {
         // The keyboard must not resize the stage; the viewport model slides the desktop instead.
         .ignoresSafeArea(isDocked ? [] : .keyboard)
         .background { Color.black.ignoresSafeArea() }
+        .background { HousingEdgeProbe { housingEdge = $0 } }
         .overlay { StageStatus(session: session) }
         .overlay(alignment: .top) {
             // The drop well has the top of the picture while files are dragged there; a notice waits.
