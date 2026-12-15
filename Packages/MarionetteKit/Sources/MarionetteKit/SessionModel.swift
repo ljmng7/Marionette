@@ -1806,6 +1806,9 @@ public final class SessionModel: Identifiable {
     /// so a new finger is the trackpad's even if that claim has lapsed since.
     public func handleTouches(_ samples: [TouchSample], on surface: TouchSurface, hitTested: Bool = false) {
         if surface == .deck {
+            // Another finger under a held fn means a chord: the remote machine has fn first, as from the
+            // full keyboard, and what follows at its own time.
+            if samples.contains(where: { $0.phase == .began }) { holdDeckFunctionKey() }
             let effects = deckTouches.admit(samples, tapSlop: inputPreferences.gestureConfiguration.tapSlop, hitTested: hitTested)
             apply(effects)
             makeRoomForDeckTouches()
@@ -1847,6 +1850,8 @@ public final class SessionModel: Identifiable {
             case .keyDown(let key): pressDeckKey(key)
             case .keyUp(let key): releaseDeckKey(key)
             case .modifierTapped(let key):
+                holdDeckFunctionKey()
+                sendWaitingDeckFunctionTap()
                 if case .modifier(let modifier) = key.role { tapModifier(modifier, side: key.modifierSide) }
             }
         }

@@ -83,4 +83,37 @@ import Testing
         #expect(Array(sent().dropFirst(18)) == [.function, .function])
         model.disconnect()
     }
+
+    /// fn⌃C and the like, however quickly the fingers follow each other, reach the Mac as they do from
+    /// the full keyboard: fn before the rest.
+    @Test(arguments: [MacKeyboardLayout.ansi, .narrow], [0, 300])
+    func fnComesFirstInAChord(keyboard: MacKeyboardLayout, hold: Int) async throws {
+        let fixture = try Fixture()
+        var preferences = SessionPreferences(defaults: fixture.defaults)
+        preferences.usesMacHelper = true
+        preferences.save(to: fixture.defaults)
+        let model = try await fixture.connectedModel()
+        model.setUprightPane(ViewSize(width: 874, height: 402))
+        model.setUprightKeyboard(.deckKeyboard)
+        let deck = layout(keyboard)
+        func touch(_ finger: Int, _ id: String, _ phase: TouchSample.Phase, _ time: Double) throws {
+            let frame = try #require(deck.keyFrames.first { $0.key.id == id }).frame
+            model.setDeckLayout(deck, showsKeys: true)
+            model.handleTouches([TouchSample(id: finger, phase: phase, location: frame.center, timestamp: time)], on: .deck)
+        }
+        func sent() -> [KeyCode?] { fixture.backend.sessions[0].receivedInput.compactMap(\.key).map(\.key) }
+
+        try touch(1, "function", .began, 1)
+        try await Task.sleep(for: .milliseconds(hold))
+        try touch(2, "leftControl", .began, 1.4)
+        #expect(sent() == [.function], "fn is down as soon as another finger is")
+        try touch(2, "leftControl", .ended, 1.45)
+        try touch(3, "c", .began, 1.5)
+        try touch(3, "c", .ended, 1.55)
+        try touch(1, "function", .ended, 1.6)
+        let c = try #require(keyboard.key(withID: "c")).key
+        #expect(sent() == [.function, .leftControl, c, c, .leftControl, .function])
+        #expect(!model.uiState.isDeckFunctionLayerOn)
+        model.disconnect()
+    }
 }
