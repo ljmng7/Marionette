@@ -346,8 +346,7 @@ public final class SessionUIState {
     /// trackpad has its room until a moment after the last finger lifts.
     public internal(set) var isSystemKeyboardAside = false
     /// How far the system keyboard and its bar reach up from the bottom of the upright window, as they
-    /// last stood there. Both the trackpad above them and the Mac keyboard are laid out for it, so that
-    /// the one does not move as the keyboards change places.
+    /// last stood there. The trackpad above them is laid out for it, before they are up too.
     public internal(set) var uprightKeyboardHeight: Double?
     /// Where the Mac keyboard goes while it is over the remote display.
     public internal(set) var keyboardPlacement: KeyboardPlacement

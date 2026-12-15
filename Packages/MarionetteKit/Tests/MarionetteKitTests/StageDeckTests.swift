@@ -258,14 +258,20 @@ private func isInOnePiece(_ rects: [ViewRect]) -> Bool {
         #expect(fixture.makeModel().uiState.uprightKeyboardHeight == 350)
     }
 
-    @Test func theMacKeyboardCanBeMadeAsTallAsTheSystems() throws {
-        let size = ViewSize(width: 390, height: 520), bottom = 170.0
-        let row = try #require(DeckLayout.rowHeight(rows: 6, height: size.height - bottom - DeckLayout.keySpacing))
-        let deck = DeckLayout(in: size, keysAtBottom: true, bottomRowHeight: row)
-        #expect(abs(deck.trackpadRegions[0].maxY - bottom) < 0.001)
-        #expect(abs(deck.keys.maxY - size.height) < 0.001)
-        // Only the bar, with a hardware keyboard attached: nothing to match.
-        #expect(DeckLayout.rowHeight(rows: 6, height: 80) == nil)
+    /// Upright the Mac keyboard's height is its own, for the width it has: an iPhone's keys taller than
+    /// wide, an iPad's about square.
+    @Test func uprightTheKeysAreAsTallAsTheirWidthAsksFor() throws {
+        #expect(DeckLayout.uprightRowHeight(inWidth: 390) == DeckLayout.narrowRowHeight)
+        for width in [732.0, 808, 822] {
+            let row = DeckLayout.uprightRowHeight(inWidth: width)
+            let deck = DeckLayout(in: ViewSize(width: width, height: 700), keysAtBottom: true, bottomRowHeight: row, keyboard: .ansi)
+            let a = try #require(deck.keyFrames.first { $0.key.id == "a" }).frame
+            #expect(abs(a.width - a.height) < 2)
+            #expect(deck.keys.maxY == 700)
+        }
+        // Not flat in a slim window, nor all over the largest screen.
+        #expect(DeckLayout.uprightRowHeight(inWidth: 550) == 48)
+        #expect(DeckLayout.uprightRowHeight(inWidth: 1020) == 60)
     }
 
     /// The trackpad alone was once a choice; a session left on it starts with nothing shown.

@@ -66,16 +66,14 @@ public struct DeckLayout: Sendable, Hashable {
 
     /// The tallest a row of keys is drawn; a row of the function keys is ``MacKeyboardLayout/Row/heightFactor`` of it.
     public static let maximumRowHeight = 54.0
-    /// The height of a row when the keys stand on the bottom edge and nothing says otherwise: with the
-    /// others, about as tall as the system keyboard with the bar above it.
+    /// The height of a row when the keys stand on the bottom edge and nothing says otherwise.
     public static let uprightRowHeight = 54.0
-    /// The least a row can be made to match a system keyboard.
-    static let minimumUprightRowHeight = 40.0
-    /// The height of a row that makes `rows` of them `height` tall together, or `nil` when that is too
-    /// little to type on.
-    public static func rowHeight(rows: Int, height: Double) -> Double? {
-        let row = (height - keySpacing * Double(rows - 1)) / Double(max(rows, 1))
-        return row >= minimumUprightRowHeight ? row : nil
+    /// The height of a row in a deck this wide, when the keys stand on the bottom edge: the keyboard's own,
+    /// whatever the system keyboard's. The full keyboard's letters are about square, as on a Mac's.
+    public static func uprightRowHeight(inWidth width: Double) -> Double {
+        guard width >= narrowWidth else { return narrowRowHeight }
+        let keyWidth = (width + keySpacing) / MacKeyboardLayout.ansi.unitWidth - keySpacing
+        return min(max(keyWidth.rounded(), narrowRowHeight), 60)
     }
 
     /// The gap between neighbouring keys, and between the keys and a trackpad region.
