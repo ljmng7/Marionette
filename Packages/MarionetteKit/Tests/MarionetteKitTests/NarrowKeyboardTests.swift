@@ -88,6 +88,39 @@ import Testing
         model.disconnect()
     }
 
+    @Test func eachKeyIsFeltOnceAsTheFingerLands() async throws {
+        let model = try await Fixture().connectedModel()
+        var felt: [InteractionEffect.Feedback] = []
+        model.onFeedback = { felt.append($0) }
+        model.setUprightPane(ViewSize(width: 874, height: 402))
+        model.setUprightKeyboard(.deckKeyboard)
+        let deck = layout(.narrow)
+        model.setDeckLayout(deck, showsKeys: true)
+        func touch(_ finger: Int, _ id: String, _ phase: TouchSample.Phase, _ time: Double) throws {
+            let frame = try #require(deck.keyFrames.first { $0.key.id == id }).frame
+            model.handleTouches([TouchSample(id: finger, phase: phase, location: frame.center, timestamp: time)], on: .deck)
+        }
+        try touch(1, "a", .began, 1)
+        #expect(felt == [.keyPress(.character)])
+        // Rolled over onto the next, and the same key again.
+        try touch(2, "s", .began, 1.05)
+        #expect(felt.count == 2)
+        try touch(1, "a", .ended, 1.1)
+        try touch(2, "s", .ended, 1.15)
+        #expect(felt.count == 2)
+        try touch(1, "s", .began, 1.2)
+        try touch(1, "s", .ended, 1.25)
+        #expect(felt == Array(repeating: .keyPress(.character), count: 3))
+        // The others each have a feel of their own.
+        felt = []
+        for (index, id) in ["leftCommand", "function", "space", "returnOrEnter", "deleteBackward", "tab"].enumerated() {
+            try touch(1, id, .began, 2 + Double(index))
+            try touch(1, id, .ended, 2.05 + Double(index))
+        }
+        #expect(felt == [.control, .control, .space, .space, .delete, .control].map { .keyPress($0) })
+        model.disconnect()
+    }
+
     /// fn⌃C and the like, however quickly the fingers follow each other, reach the Mac as they do from
     /// the full keyboard: fn before the rest.
     @Test(arguments: [MacKeyboardLayout.ansi, .narrow], [0, 300])

@@ -153,7 +153,10 @@ struct SessionKeyCap: View {
         KeyCap(
             tone: tone,
             accessibilityName: name,
-            onPress: { session.keyDown(key) },
+            onPress: {
+                session.onFeedback?(.keyPress(.init(key)))
+                session.keyDown(key)
+            },
             onRelease: { session.keyUp(key) }
         ) {
             AnyView(

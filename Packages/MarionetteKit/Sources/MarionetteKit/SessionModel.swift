@@ -1856,7 +1856,12 @@ public final class SessionModel: Identifiable {
             }
         }
         if uiState.deckTrackpadGrowth != deckTouches.growth { uiState.deckTrackpadGrowth = deckTouches.growth }
-        if uiState.deckPressedKeys != deckTouches.pressedKeys { uiState.deckPressedKeys = deckTouches.pressedKeys }
+        if uiState.deckPressedKeys != deckTouches.pressedKeys {
+            // Felt as the finger lands, like the system keyboard's, not once the key is known to be meant.
+            let landed = deckTouches.pressedKeys.subtracting(uiState.deckPressedKeys)
+            for placed in deckTouches.keyFrames where landed.contains(placed.key.id) { onFeedback?(.keyPress(.init(placed.key.key))) }
+            uiState.deckPressedKeys = deckTouches.pressedKeys
+        }
         scheduleTimer()
     }
 

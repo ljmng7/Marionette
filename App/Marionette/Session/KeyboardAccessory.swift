@@ -74,13 +74,15 @@ private struct StickyModifierKeyCap: View {
             tone: isDown ? .active : .control,
             accessibilityName: ModifierKeyCap.name(of: modifier),
             accessibilityValue: isDown ? String(localized: "On for the next key") : String(localized: "Off"),
-            onPress: { session.toggleModifier(modifier) },
+            onPress: {
+                session.onFeedback?(.keyPress(.control))
+                session.toggleModifier(modifier)
+            },
             onRelease: {}
         ) {
             Text(modifier.symbol)
                 .font(.system(.body, design: .rounded).weight(.semibold))
         }
-        .sensoryFeedback(.selection, trigger: isDown)
         .accessibilityIdentifier("modifier-\(modifier.rawValue)")
     }
 }

@@ -105,6 +105,28 @@ public enum InteractionEffect: Sendable, Hashable {
         /// Trackpad: a tap clicked, as a Mac trackpad's click is felt.
         case click
         case secondaryClick
+        /// A finger landed on an on-screen key.
+        case keyPress(KeyFeel)
+    }
+
+    /// The kinds of on-screen key that can be told apart by touch, as on the system keyboard.
+    public enum KeyFeel: Sendable, Hashable {
+        /// Letters, digits, punctuation and the F keys.
+        case character
+        /// The space bar and Return.
+        case space
+        case delete
+        /// What types nothing itself: the modifiers, Caps Lock, fn, Escape, Tab and the arrows.
+        case control
+
+        public init(_ key: KeyCode) {
+            switch key {
+            case .space, .returnOrEnter: self = .space
+            case .deleteBackward: self = .delete
+            case .function, .capsLock, .escape, .tab, .leftArrow, .rightArrow, .upArrow, .downArrow: self = .control
+            default: self = key.modifier == nil ? .character : .control
+            }
+        }
     }
 
     /// Send this to the session's input sink.
