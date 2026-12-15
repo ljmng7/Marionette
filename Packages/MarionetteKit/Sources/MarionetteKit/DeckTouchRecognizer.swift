@@ -23,7 +23,8 @@ import RemoteDesktopInteraction
 /// Keys go down in the order they were touched: a key is sent only after every key touched before
 /// it, which keeps fast, overlapping typing in order and a held modifier ahead of its letter. A
 /// modifier latches when tapped, so it is never held and never counted as moving with another
-/// finger.
+/// finger. fn and Caps Lock are the exceptions: they go down as their finger lands and up as it
+/// lifts, since what they do depends on how long they are held.
 ///
 /// Points are in the coordinates of the deck's surface, as ``DeckLayout`` gives them; times are the
 /// touches' timestamps.
@@ -133,6 +134,13 @@ struct DeckTouchRecognizer: Sendable, Hashable {
                 fingers[sample.id] = Finger(role: role, start: sample.location, last: sample.location, startTime: sample.timestamp, order: nextOrder)
                 nextOrder += 1
                 if role == .trackpad { trackpad.append(sample) }
+                // fn and Caps Lock are held like a Mac keyboard's: down as the finger lands, up as it
+                // lifts.
+                if case .pending(let key?) = role, Self.isHeldOnTouch(key) {
+                    effects += sendKeys(touchedBefore: nextOrder - 1)
+                    fingers[sample.id]?.role = .held(key)
+                    effects.append(.keyDown(key))
+                }
             case .moved:
                 guard var finger = fingers[sample.id] else { continue }
                 finger.last = sample.location
@@ -224,6 +232,11 @@ struct DeckTouchRecognizer: Sendable, Hashable {
 
     fileprivate static func isModifier(_ key: MacKeyboardLayout.Key) -> Bool {
         if case .modifier = key.role { true } else { false }
+    }
+
+    /// Keys that go down as soon as they are touched.
+    fileprivate static func isHeldOnTouch(_ key: MacKeyboardLayout.Key) -> Bool {
+        key.key == .function || key.key == .capsLock
     }
 
     /// A finger that started beside the keys has travelled into them.

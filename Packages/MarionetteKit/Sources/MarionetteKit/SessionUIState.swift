@@ -157,6 +157,9 @@ public struct SessionPreferences: Sendable, Hashable {
     /// The side of Display 1 where a trackpad's pointer goes on to Display 2 (and of Display 2 to
     /// Display 3); it comes back across the opposite side.
     public var secondaryDisplayEdge: DisplayEdge = .right
+    /// The remote Mac is running the Marionette Keys helper, so the on-screen Mac keyboard sends
+    /// fn, Caps Lock and F keys straight through instead of simulating them locally.
+    public var usesMacHelper = false
 
     public static let pointerSpeedRange: ClosedRange<Double> = 0.5...2.0
 
@@ -176,6 +179,7 @@ public struct SessionPreferences: Sendable, Hashable {
     private static let audioMutedKey = "session.audioMuted"
     private static let hdrKey = "session.hdr"
     private static let secondaryDisplayEdgeKey = "input.secondaryDisplayEdge"
+    private static let usesMacHelperKey = "input.usesMacHelper"
 
     public init(defaults: UserDefaults) {
         if let raw = defaults.string(forKey: Self.inputModeKey), let mode = InputMode(rawValue: raw) { inputMode = mode }
@@ -202,6 +206,7 @@ public struct SessionPreferences: Sendable, Hashable {
         isAudioMuted = defaults.bool(forKey: Self.audioMutedKey)
         if defaults.object(forKey: Self.hdrKey) != nil { isHDREnabled = defaults.bool(forKey: Self.hdrKey) }
         if let raw = defaults.string(forKey: Self.secondaryDisplayEdgeKey), let edge = DisplayEdge(rawValue: raw) { secondaryDisplayEdge = edge }
+        usesMacHelper = defaults.bool(forKey: Self.usesMacHelperKey)
     }
 
     public func save(to defaults: UserDefaults) {
@@ -223,6 +228,7 @@ public struct SessionPreferences: Sendable, Hashable {
         defaults.set(isAudioMuted, forKey: Self.audioMutedKey)
         defaults.set(isHDREnabled, forKey: Self.hdrKey)
         defaults.set(secondaryDisplayEdge.rawValue, forKey: Self.secondaryDisplayEdgeKey)
+        defaults.set(usesMacHelper, forKey: Self.usesMacHelperKey)
     }
 
     public var gestureConfiguration: GestureConfiguration {
@@ -259,6 +265,9 @@ public final class SessionUIState {
     /// True while the layout has given the deck a pane of its own (a device folded like a laptop).
     /// Reported by the view layer; it is a fact about the device's pose, not a user choice.
     public internal(set) var isDeckDocked = false
+    /// Caps lock on the on-screen Mac keyboard: held down, its 中/英 key turns it on or off, and
+    /// letters typed on that keyboard come out in capitals.
+    public internal(set) var isMacKeyboardCapsLockOn = false
     /// How far the trackpad beside the Mac keyboard has grown over the keys, from 0 to 1: it rises
     /// as a finger on it nears the keys, is 1 from when the finger reaches them, and falls back to 0
     /// when the last finger lifts.

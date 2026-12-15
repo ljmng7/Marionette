@@ -1298,6 +1298,11 @@ public final class SessionModel: Identifiable {
         return uiState.viewport.deviceScale
     }
 
+    /// When the on-screen Mac keyboard's 中/英 key went down.
+    @ObservationIgnored private var capsKeyDownAt: ContinuousClock.Instant?
+    /// Letters of the on-screen Mac keyboard pressed with Shift added for caps lock.
+    @ObservationIgnored private var capsShiftedKeys: Set<KeyCode> = []
+
     private func virtualDisplayProposal() -> VirtualDisplaySizer.Proposal? {
         VirtualDisplaySizer.proposal(forPane: stagePane, deviceScale: stagePaneScale, limits: displayLimits, prefersRetina: computer.prefersRetina)
     }
@@ -1654,8 +1659,8 @@ public final class SessionModel: Identifiable {
         for effect in effects {
             switch effect {
             case .trackpad(let samples): runTouches(samples, on: .deck)
-            case .keyDown(let key): keyDown(key.key)
-            case .keyUp(let key): keyUp(key.key)
+            case .keyDown(let key): pressMacKey(key.key)
+            case .keyUp(let key): releaseMacKey(key.key)
             case .modifierTapped(let key):
                 if case .modifier(let modifier) = key.role { tapModifier(modifier, side: key.modifierSide) }
             }
@@ -1697,7 +1702,7 @@ public final class SessionModel: Identifiable {
     public func cancelGestures() {
         fileDrags.inputWillBeReleased(everything: false)
         let keyUps = deckTouches.reset()
-        for case .keyUp(let key) in keyUps { keyUp(key.key) }
+        for case .keyUp(let key) in keyUps { releaseMacKey(key.key) }
         if uiState.deckTrackpadGrowth != 0 { uiState.deckTrackpadGrowth = 0 }
         if !uiState.deckPressedKeys.isEmpty { uiState.deckPressedKeys = [] }
         for surface in [TouchSurface.stage, .deck] {
@@ -1936,6 +1941,7 @@ public final class SessionModel: Identifiable {
         source: KeyboardState.Source = .onScreen
     ) {
         guard acceptsInput else { return }
+        keyboard.sendsFunctionKey = usesMacHelper
         keyboard.latchedModifiers = uiState.modifiers.activeModifiers
         let events = keyboard.keyDown(key, characters: characters, charactersIgnoringModifiers: charactersIgnoringModifiers, source: source)
         send(events)
@@ -1955,6 +1961,73 @@ public final class SessionModel: Identifiable {
                 try? await Task.sleep(for: KeyboardState.repeatInterval)
             }
         }
+    }
+
+    /// Whether the remote Mac is running the Marionette Keys helper (read live from Settings).
+    private var usesMacHelper: Bool {
+        SessionPreferences(defaults: dependencies.defaults).usesMacHelper
+    }
+
+    /// How long the 中/英 key must be held to be caps lock rather than a switch of input source:
+    /// the Marionette Keys helper uses the same time.
+    static let capsLockHold: Duration = .milliseconds(450)
+
+    /// A key of the on-screen Mac keyboard going down.
+    ///
+    /// With the Mac helper installed, Caps Lock, fn and F keys go straight to the Mac as real key
+    /// presses and the helper turns them into native Mac keyboard behaviour. Without the helper,
+    /// `ScreensharingAgent`'s Caps Lock events do nothing, so tapping 中/英 sends ⌃Space and holding
+    /// it toggles a local caps lock state here.
+    public func pressMacKey(_ key: KeyCode) {
+        guard acceptsInput else { return }
+        if usesMacHelper {
+            if key == .capsLock { capsKeyDownAt = .now }
+            keyDown(key)
+            return
+        }
+        if key == .capsLock {
+            capsKeyDownAt = .now
+            return
+        }
+        let active = keyboard.hardwareModifiers.union(uiState.modifiers.activeModifiers)
+        if uiState.isMacKeyboardCapsLockOn, KeyTranslator.character(for: key, shift: false)?.isLetter == true,
+           !(active.hasShift || active.hasControl || active.hasOption || active.hasCommand) {
+            capsShiftedKeys.insert(key)
+            keyDown(.leftShift)
+        }
+        keyDown(key)
+    }
+
+    /// The matching key-up for ``pressMacKey(_:)``.
+    public func releaseMacKey(_ key: KeyCode) {
+        if usesMacHelper {
+            // The Mac's caps lock is not reported back, so the light follows the helper's rule: a
+            // hold toggles caps lock, and a tap while it is on turns it off.
+            if key == .capsLock, let downAt = capsKeyDownAt {
+                capsKeyDownAt = nil
+                if ContinuousClock.now - downAt >= Self.capsLockHold {
+                    uiState.isMacKeyboardCapsLockOn.toggle()
+                } else {
+                    uiState.isMacKeyboardCapsLockOn = false
+                }
+            }
+            keyUp(key)
+            return
+        }
+        if key == .capsLock, let downAt = capsKeyDownAt {
+            capsKeyDownAt = nil
+            if ContinuousClock.now - downAt >= Self.capsLockHold {
+                uiState.isMacKeyboardCapsLockOn.toggle()
+            } else if acceptsInput {
+                keyDown(.leftControl)
+                keyDown(.space)
+                keyUp(.space)
+                keyUp(.leftControl)
+            }
+            return
+        }
+        keyUp(key)
+        if capsShiftedKeys.remove(key) != nil { keyUp(.leftShift) }
     }
 
     /// The matching key-up. Releasing a non-modifier key uses up one-shot modifiers.

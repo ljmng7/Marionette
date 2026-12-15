@@ -154,6 +154,62 @@ import Testing
         model.disconnect()
     }
 
+    @Test func theMacKeyboardsCapsKeySwitchesInputSourceOnATapAndLocksCapsWhenHeld() async throws {
+        let fixture = try Fixture()
+        let model = try await fixture.connectedModel()
+        let session = fixture.backend.sessions[0]
+        model.pressMacKey(.capsLock)
+        model.releaseMacKey(.capsLock)
+        #expect(session.receivedInput.compactMap(\.key).map(\.key) == [.leftControl, .space, .space, .leftControl])
+        #expect(!model.uiState.isMacKeyboardCapsLockOn)
+
+        model.pressMacKey(.capsLock)
+        try await Task.sleep(for: .milliseconds(600))
+        model.releaseMacKey(.capsLock)
+        #expect(model.uiState.isMacKeyboardCapsLockOn)
+        #expect(session.receivedInput.count == 4)
+
+        // A letter comes out in capitals; a digit does not take Shift.
+        model.pressMacKey(.a)
+        model.releaseMacKey(.a)
+        model.pressMacKey(.digit1)
+        model.releaseMacKey(.digit1)
+        #expect(session.receivedInput.compactMap(\.key).dropFirst(4).map(\.key) == [.leftShift, .a, .a, .leftShift, .digit1, .digit1])
+        model.disconnect()
+    }
+
+    @Test func withMacHelperEnabledCapsLockAndFnAreSentDirectly() async throws {
+        let fixture = try Fixture()
+        var preferences = SessionPreferences(defaults: fixture.defaults)
+        preferences.usesMacHelper = true
+        preferences.save(to: fixture.defaults)
+
+        let model = try await fixture.connectedModel()
+        let session = fixture.backend.sessions[0]
+
+        model.pressMacKey(.capsLock)
+        model.releaseMacKey(.capsLock)
+        model.pressMacKey(.function)
+        model.pressMacKey(.f12)
+        model.releaseMacKey(.f12)
+        model.releaseMacKey(.function)
+
+        let keys = session.receivedInput.compactMap(\.key)
+        #expect(keys.map(\.key) == [.capsLock, .capsLock, .function, .f12, .f12, .function])
+        #expect(keys.map(\.phase) == [.down, .up, .down, .down, .up, .up])
+        #expect(!model.uiState.isMacKeyboardCapsLockOn)
+
+        // Held, the key locks caps on the Mac, and the light follows; a tap turns both off.
+        model.pressMacKey(.capsLock)
+        try await Task.sleep(for: .milliseconds(550))
+        model.releaseMacKey(.capsLock)
+        #expect(model.uiState.isMacKeyboardCapsLockOn)
+        model.pressMacKey(.capsLock)
+        model.releaseMacKey(.capsLock)
+        #expect(!model.uiState.isMacKeyboardCapsLockOn)
+        model.disconnect()
+    }
+
     @Test func aLatchedModifierIsConsumedByAClick() async throws {
         let fixture = try Fixture()
         let model = try await fixture.connectedModel()

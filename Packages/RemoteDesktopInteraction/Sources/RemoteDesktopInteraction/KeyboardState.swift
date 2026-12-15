@@ -40,6 +40,10 @@ public struct KeyboardState: Sendable, Hashable {
     /// every key event; the latch sends the key events of its own modifier keys.
     public var latchedModifiers: KeyModifiers = []
 
+    /// Send `.function` (fn) as its own key-down and key-up events rather than keeping it purely
+    /// local, for a remote Mac running the Marionette helper.
+    public var sendsFunctionKey = false
+
     public init() {}
 
     /// Modifiers held right now, left and right told apart by the modifier keys themselves, plus
@@ -83,6 +87,11 @@ public struct KeyboardState: Sendable, Hashable {
     ) -> [InputEvent] {
         guard index(of: key, source: source) == nil else { return [] }
         if key == .function {
+            if sendsFunctionKey {
+                let event = KeyEvent(key: .function, modifiers: modifiers.subtracting(.function), phase: .down)
+                presses.append(Press(key: key, source: source, sent: .function))
+                return [.key(event)]
+            }
             presses.append(Press(key: key, source: source, sent: nil))
             return []
         }

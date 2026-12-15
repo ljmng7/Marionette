@@ -202,16 +202,6 @@
         }
       }
     },
-    "Add a Computer" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加电脑"
-          }
-        }
-      }
-    },
     "Add Computer" : {
       "localizations" : {
         "zh-Hans" : {
@@ -228,6 +218,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加密钥"
+          }
+        }
+      }
+    },
+    "Add a Computer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加电脑"
           }
         }
       }
@@ -322,16 +322,6 @@
         }
       }
     },
-    "caps" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "caps"
-          }
-        }
-      }
-    },
     "Caps Lock" : {
       "localizations" : {
         "zh-Hans" : {
@@ -362,16 +352,6 @@
         }
       }
     },
-    "Choose a display under View in the session." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在会话的“显示”菜单中选取一个显示器。"
-          }
-        }
-      }
-    },
     "Choose File…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -392,12 +372,12 @@
         }
       }
     },
-    "clear" : {
+    "Choose a display under View in the session." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "clear"
+            "value" : "请在会话的“显示”菜单中选取一个显示器。"
           }
         }
       }
@@ -682,16 +662,6 @@
         }
       }
     },
-    "del" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "del"
-          }
-        }
-      }
-    },
     "Delete" : {
       "localizations" : {
         "zh-Hans" : {
@@ -882,16 +852,6 @@
         }
       }
     },
-    "end" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "end"
-          }
-        }
-      }
-    },
     "End" : {
       "localizations" : {
         "zh-Hans" : {
@@ -912,32 +872,12 @@
         }
       }
     },
-    "enter" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "enter"
-          }
-        }
-      }
-    },
     "Enter the passphrase for the key “%@”." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入密钥“%@”的密码短语。"
-          }
-        }
-      }
-    },
-    "esc" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "esc"
           }
         }
       }
@@ -1012,22 +952,22 @@
         }
       }
     },
-    "Files are being dragged on the remote computer." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "远程电脑上正在拖移文件。"
-          }
-        }
-      }
-    },
     "Files Aren’t Available" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件不可用"
+          }
+        }
+      }
+    },
+    "Files are being dragged on the remote computer." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程电脑上正在拖移文件。"
           }
         }
       }
@@ -1222,16 +1162,6 @@
         }
       }
     },
-    "home" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "home"
-          }
-        }
-      }
-    },
     "Home" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1332,16 +1262,6 @@
         }
       }
     },
-    "ins" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ins"
-          }
-        }
-      }
-    },
     "Insert (Help on a Mac)" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1388,16 +1308,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "键盘快捷键"
-          }
-        }
-      }
-    },
-    "keypad" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "小键盘"
           }
         }
       }
@@ -1662,6 +1572,16 @@
         }
       }
     },
+    "Mac Helper Installed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 已安装 Marionette 助手"
+          }
+        }
+      }
+    },
     "Manage SSH Keys" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1712,16 +1632,6 @@
         }
       }
     },
-    "menu" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "menu"
-          }
-        }
-      }
-    },
     "Menu" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1748,16 +1658,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "修饰键"
-          }
-        }
-      }
-    },
-    "more" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更多"
           }
         }
       }
@@ -1932,22 +1832,22 @@
         }
       }
     },
-    "No Sound" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无声音"
-          }
-        }
-      }
-    },
     "No SSH Keys" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有 SSH 密钥"
+          }
+        }
+      }
+    },
+    "No Sound" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无声音"
           }
         }
       }
@@ -1982,6 +1882,16 @@
         }
       }
     },
+    "OK" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
+          }
+        }
+      }
+    },
     "Off" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1992,12 +1902,12 @@
         }
       }
     },
-    "OK" : {
+    "On This Network" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "好"
+            "value" : "在此网络上"
           }
         }
       }
@@ -2023,16 +1933,6 @@
       }
     },
     "On this network" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在此网络上"
-          }
-        }
-      }
-    },
-    "On This Network" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2192,42 +2092,12 @@
         }
       }
     },
-    "pause" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pause"
-          }
-        }
-      }
-    },
     "Pause" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
-          }
-        }
-      }
-    },
-    "pg dn" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pg dn"
-          }
-        }
-      }
-    },
-    "pg up" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pg up"
           }
         }
       }
@@ -2308,16 +2178,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "受密码短语保护"
-          }
-        }
-      }
-    },
-    "prt sc" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "prt sc"
           }
         }
       }
@@ -2452,6 +2312,96 @@
         }
       }
     },
+    "SSH Key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 密钥"
+          }
+        }
+      }
+    },
+    "SSH Keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 密钥"
+          }
+        }
+      }
+    },
+    "SSH Keys…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 密钥…"
+          }
+        }
+      }
+    },
+    "SSH Password" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 密码"
+          }
+        }
+      }
+    },
+    "SSH Port" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 端口"
+          }
+        }
+      }
+    },
+    "SSH Server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 服务器"
+          }
+        }
+      }
+    },
+    "SSH Tunnel" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 隧道"
+          }
+        }
+      }
+    },
+    "SSH User Name" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH 用户名"
+          }
+        }
+      }
+    },
+    "SSH servers you choose to remember appear here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你选择记住的 SSH 服务器会显示在这里。"
+          }
+        }
+      }
+    },
     "Same as Address" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2518,16 +2468,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "缩放以适合"
-          }
-        }
-      }
-    },
-    "scr lk" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "scr lk"
           }
         }
       }
@@ -2772,6 +2712,26 @@
         }
       }
     },
+    "Sign In to Use Files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录以使用文件"
+          }
+        }
+      }
+    },
+    "Sign Out" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出登录"
+          }
+        }
+      }
+    },
     "Sign in to files on “%@” over SSH" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2792,32 +2752,12 @@
         }
       }
     },
-    "Sign In to Use Files" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登录以使用文件"
-          }
-        }
-      }
-    },
     "Sign in to “%@”" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "登录“%@”"
-          }
-        }
-      }
-    },
-    "Sign Out" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退出登录"
           }
         }
       }
@@ -2858,96 +2798,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可能有人正在拦截此连接。除非你知道密钥为什么改变了，否则不要继续。"
-          }
-        }
-      }
-    },
-    "SSH Key" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 密钥"
-          }
-        }
-      }
-    },
-    "SSH Keys" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 密钥"
-          }
-        }
-      }
-    },
-    "SSH Keys…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 密钥…"
-          }
-        }
-      }
-    },
-    "SSH Password" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 密码"
-          }
-        }
-      }
-    },
-    "SSH Port" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 端口"
-          }
-        }
-      }
-    },
-    "SSH Server" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 服务器"
-          }
-        }
-      }
-    },
-    "SSH servers you choose to remember appear here." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你选择记住的 SSH 服务器会显示在这里。"
-          }
-        }
-      }
-    },
-    "SSH Tunnel" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 隧道"
-          }
-        }
-      }
-    },
-    "SSH User Name" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SSH 用户名"
           }
         }
       }
@@ -3018,16 +2868,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在触控板和 Mac 键盘之间切换下方屏幕"
-          }
-        }
-      }
-    },
-    "tab" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tab"
           }
         }
       }
@@ -3132,22 +2972,22 @@
         }
       }
     },
-    "This folder is empty." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此文件夹为空。"
-          }
-        }
-      }
-    },
     "This Server’s Identity Has Changed" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "此服务器的身份已改变"
+          }
+        }
+      }
+    },
+    "This folder is empty." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件夹为空。"
           }
         }
       }
@@ -3382,12 +3222,192 @@
         }
       }
     },
+    "When Marionette Keys is running on your Mac, fn, Caps Lock, and the top-row keys are sent directly for native behaviour." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Mac 上运行 Marionette 助手时，fn、中/英（大写锁定）与顶部功能键会直接发送给 Mac，实现与实体键盘一致的行为。"
+          }
+        }
+      }
+    },
     "Works like a Mac trackpad." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "用法与 Mac 触控板相同。"
+          }
+        }
+      }
+    },
+    "caps" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "caps"
+          }
+        }
+      }
+    },
+    "clear" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "clear"
+          }
+        }
+      }
+    },
+    "del" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "del"
+          }
+        }
+      }
+    },
+    "end" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "end"
+          }
+        }
+      }
+    },
+    "enter" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "enter"
+          }
+        }
+      }
+    },
+    "esc" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esc"
+          }
+        }
+      }
+    },
+    "home" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "home"
+          }
+        }
+      }
+    },
+    "ins" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ins"
+          }
+        }
+      }
+    },
+    "keypad" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小键盘"
+          }
+        }
+      }
+    },
+    "menu" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "menu"
+          }
+        }
+      }
+    },
+    "more" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更多"
+          }
+        }
+      }
+    },
+    "pause" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pause"
+          }
+        }
+      }
+    },
+    "pg dn" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pg dn"
+          }
+        }
+      }
+    },
+    "pg up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pg up"
+          }
+        }
+      }
+    },
+    "prt sc" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "prt sc"
+          }
+        }
+      }
+    },
+    "scr lk" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scr lk"
+          }
+        }
+      }
+    },
+    "tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tab"
           }
         }
       }

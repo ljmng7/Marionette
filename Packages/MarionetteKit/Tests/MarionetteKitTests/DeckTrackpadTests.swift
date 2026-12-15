@@ -224,6 +224,14 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
         #expect(keys(send(&deck, sample(.ended, on("leftShift"), at: 0.1))) == ["tap leftShift"])
     }
 
+    @Test func fnAndCapsLockGoDownOnTouchAndUpWhenTheyLift() {
+        var deck = recognizer()
+        #expect(keys(send(&deck, sample(.began, on("function"), at: 0))) == ["down function"])
+        #expect(keys(send(&deck, sample(.ended, on("function"), at: 0.1))) == ["up function"])
+        #expect(keys(send(&deck, sample(.began, on("capsLock"), at: 0.2))) == ["down capsLock"])
+        #expect(keys(send(&deck, sample(.ended, on("capsLock"), at: 0.3))) == ["up capsLock"])
+    }
+
     @Test func aTouchBetweenTwoKeysTypesNothing() {
         var deck = recognizer()
         let gap = ViewPoint(x: frame("a").maxX + DeckLayout.keySpacing / 2, y: frame("a").midY)

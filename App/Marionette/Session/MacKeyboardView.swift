@@ -71,10 +71,10 @@ struct MacKeyboardView: View {
             MagicKeyCap(
                 isPressed: pressed,
                 accessibilityName: key.accessibilityName,
-                onPress: { session.keyDown(key.key) },
-                onRelease: { session.keyUp(key.key) }
+                onPress: { session.pressMacKey(key.key) },
+                onRelease: { session.releaseMacKey(key.key) }
             ) {
-                MagicKeyLegend(key: key)
+                MagicKeyLegend(key: key, isCapsLockOn: session.uiState.isMacKeyboardCapsLockOn)
             }
             .accessibilityIdentifier("mac-key-\(key.id)")
         }

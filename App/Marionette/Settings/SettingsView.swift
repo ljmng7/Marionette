@@ -49,8 +49,12 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("secondary-display-edge")
+                    Toggle("Mac Helper Installed", isOn: $preferences.usesMacHelper)
+                        .accessibilityIdentifier("uses-mac-helper")
                 } header: {
                     Text("Input")
+                } footer: {
+                    Text("When Marionette Keys is running on your Mac, fn, Caps Lock, and the top-row keys are sent directly for native behaviour.")
                 }
                 Section {
                     Picker("Clipboard Sharing", selection: $preferences.clipboardMode) {
@@ -88,6 +92,7 @@ struct SettingsView: View {
                 stored.naturalScrolling = new.naturalScrolling
                 stored.pointerSpeed = new.pointerSpeed
                 stored.secondaryDisplayEdge = new.secondaryDisplayEdge
+                stored.usesMacHelper = new.usesMacHelper
                 stored.clipboardMode = new.clipboardMode
                 stored.save(to: environment.defaults)
             }
