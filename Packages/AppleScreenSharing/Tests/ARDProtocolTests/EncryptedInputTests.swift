@@ -123,7 +123,7 @@ import Testing
             (.deleteBackward, 0x33), (.escape, 0x35), (.deleteForward, 0x75),
             (.rightCommand, 0x36), (.leftCommand, 0x37), (.leftShift, 0x38), (.capsLock, 0x39),
             (.leftOption, 0x3A), (.leftControl, 0x3B), (.rightShift, 0x3C),
-            (.rightOption, 0x3D), (.rightControl, 0x3E),
+            (.rightOption, 0x3D), (.rightControl, 0x3E), (.function, 0x3F),
             (.f1, 0x7A), (.f12, 0x6F), (.f17, 0x40), (.f20, 0x5A),
             (.home, 0x73), (.pageUp, 0x74), (.end, 0x77), (.pageDown, 0x79),
             (.leftArrow, 0x7B), (.rightArrow, 0x7C), (.downArrow, 0x7D), (.upArrow, 0x7E),
@@ -138,10 +138,10 @@ import Testing
     /// `ScreensharingAgent` drops virtual key code `0x72` (Help/Insert) when `useKeyCode` is set,
     /// and keys without a Mac virtual key code fall back to keysym-only events.
     @Test func keysWithoutAMacVirtualKeyCodeAreLeftUnmapped() {
-        for key in [KeyCode.insert, .printScreen, .scrollLock, .pause, .function] {
+        for key in [KeyCode.insert, .printScreen, .scrollLock, .pause] {
             #expect(MacVirtualKeyCode.forKey(key) == nil, "\(key)")
         }
-        // Neither Help (0x72) nor Function (0x3f) may be emitted for any HID usage.
+        // Help (0x72) is never emitted for any HID usage.
         for raw: UInt16 in 0...0xFF {
             let vk = MacVirtualKeyCode.forKey(KeyCode(rawValue: raw))
             #expect(vk != 0x72 && vk != 0x3F, "raw HID \(raw) mapped to \(String(describing: vk))")

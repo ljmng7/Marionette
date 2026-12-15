@@ -84,6 +84,21 @@ private extension RemoteSession {
         await session.disconnect()
     }
 
+    @Test func functionKeyTravelsAsMacVirtualKeyCode() async throws {
+        let (session, mac) = try await connect()
+        session.input.send(.key(KeyEvent(key: .function, phase: .down)))
+        session.input.send(.key(KeyEvent(key: .function, phase: .up)))
+        await until("the fn events") { mac.sealedInput.count >= 2 }
+
+        let sealed = mac.sealedInput
+        #expect(sealed.allSatisfy { $0.flags == EncryptedInputEvent.keyCodeFlags })
+        #expect(sealed.map { EncryptedInputEvent.parse(block: $0.block) } == [
+            .key(keysym: 0, isDown: true, keyboardType: MacVirtualKeyCode.ansiKeyboardType, virtualKeyCode: 0x3F),
+            .key(keysym: 0, isDown: false, keyboardType: MacVirtualKeyCode.ansiKeyboardType, virtualKeyCode: 0x3F),
+        ])
+        await session.disconnect()
+    }
+
     /// Option shortcuts with printable keys carry both the virtual key code (`keyCodeFlags`) and
     /// the keysym (for Secure Input fallback), including across key repeats and release.
     @Test func optionShortcutsWithPrintableKeysCarryTheirVirtualKeyCodes() async throws {

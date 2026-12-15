@@ -428,7 +428,17 @@ final class ARDSessionCore: Sendable, InputSink {
             case .key(let key):
                 let identity: KeyIdentity? = key.key.map(KeyIdentity.position)
                 if key.phase == .down {
-                    guard let keysym = Keysym.forEvent(key, style: keyStyle) else { return }
+                    let virtualKeyCode = keyStyle == .mac ? key.key.flatMap(MacVirtualKeyCode.forKey) : nil
+                    let keysym: UInt32
+                    if let resolved = Keysym.forEvent(key, style: keyStyle) {
+                        keysym = resolved
+                    } else if inputCipher != nil, virtualKeyCode != nil {
+                        // Keys with a macOS virtual key code but no X11 keysym (such as fn, 0x3F)
+                        // travel in an encrypted key block with keysym 0.
+                        keysym = 0
+                    } else {
+                        return
+                    }
                     let slot = identity ?? .symbol(keysym)
                     // A key already down goes down again only as a repeat (the Mac does not repeat a
                     // key a viewer holds), and as what it was pressed as.
@@ -437,7 +447,6 @@ final class ARDSessionCore: Sendable, InputSink {
                         messages.append(keyMessage(keysym: pressed.keysym, virtualKeyCode: pressed.virtualKeyCode, isDown: true, &shared))
                         return
                     }
-                    let virtualKeyCode = keyStyle == .mac ? key.key.flatMap(MacVirtualKeyCode.forKey) : nil
                     let pressed = PressedKey(keysym: keysym, virtualKeyCode: virtualKeyCode)
                     shared.keysDown[slot] = pressed
                     messages.append(keyMessage(keysym: pressed.keysym, virtualKeyCode: pressed.virtualKeyCode, isDown: true, &shared))

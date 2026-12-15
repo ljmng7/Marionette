@@ -85,7 +85,7 @@ public enum MacVirtualKeyCode {
         // Modifiers
         .rightCommand: 0x36, .leftCommand: 0x37, .leftShift: 0x38,
         .leftOption: 0x3A, .leftControl: 0x3B, .rightShift: 0x3C,
-        .rightOption: 0x3D, .rightControl: 0x3E,
+        .rightOption: 0x3D, .rightControl: 0x3E, .function: 0x3F,
 
         // Function keys
         .f1: 0x7A, .f2: 0x78, .f3: 0x63, .f4: 0x76, .f5: 0x60,
