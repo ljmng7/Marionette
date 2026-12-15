@@ -71,6 +71,7 @@ private struct DeckPanel: View {
     let session: SessionModel
     let surface: DeckSurface
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var glow = TrackpadGlow()
 
     var body: some View {
         let isUpright = session.uiState.isDeckUpright
@@ -103,7 +104,7 @@ private struct DeckPanel: View {
             ZStack(alignment: .topLeading) {
                 if showsKeys {
                     ForEach(layout.trackpadRegions, id: \.self) { region in
-                        TrackpadSurface().placed(at: region)
+                        TrackpadSurface(glow: glow, origin: CGPoint(x: region.x, y: region.y)).placed(at: region)
                     }
                     // Faded out, the keys stay: one that is held when the trackpad grows over it is
                     // let go by its own finger. The deck's capture view reads all touches on them.
@@ -113,10 +114,10 @@ private struct DeckPanel: View {
                         .accessibilityHidden(growth >= 1)
                         .transition(.opacity)
                     if growth > 0 {
-                        TrackpadSurface().opacity(growth)
+                        TrackpadSurface(glow: glow).opacity(growth)
                     }
                 } else {
-                    TrackpadSurface().transition(.opacity)
+                    TrackpadSurface(glow: glow).transition(.opacity)
                 }
                 InputCapture(
                     session: session,
@@ -125,7 +126,10 @@ private struct DeckPanel: View {
                     accessibilityHint: String(localized: "Works like a Mac trackpad."),
                     deckLayout: layout,
                     deckShowsKeys: showsKeys,
-                    trackpadFrames: trackpad.map(CGRect.init)
+                    trackpadFrames: trackpad.map(CGRect.init),
+                    onDeckTouches: { [glow] samples in
+                        glow.track(samples, startingIn: showsKeys ? trackpad.map(CGRect.init) : [CGRect(origin: .zero, size: proxy.size)])
+                    }
                 )
                 // Upright, the control strip is a row in the trackpad's top right corner, off the picture.
                 if isUpright, let top = trackpad.first, !session.uiState.isPasswordEntryPresented {
@@ -163,12 +167,102 @@ private extension View {
 /// The look of a trackpad on the deck, whatever its size. Touches are the deck's ``InputCapture``'s,
 /// which lies over all of it; what it declines goes to the keys, never to this.
 private struct TrackpadSurface: View {
+    var glow: TrackpadGlow?
+    /// Where the surface's top left lies in the deck, whose coordinates the glow's fingers are in.
+    var origin: CGPoint = .zero
+
     var body: some View {
         RoundedRectangle(cornerRadius: 14)
             .fill(Color(uiColor: .tertiarySystemBackground))
+            // A faint grid of dots, so the surface reads as something to touch; under a finger they
+            // swell and brighten.
+            .overlay {
+                TimelineView(.animation(paused: glow?.fingers.isEmpty ?? true)) { timeline in
+                    Canvas { context, size in
+                        draw(in: &context, size: size, now: timeline.date.timeIntervalSinceReferenceDate)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
             .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.separator, lineWidth: 0.5) }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize, now: TimeInterval) {
+        let spacing = 14.0
+        let lights = (glow?.fingers.values.map { $0 } ?? []).compactMap { finger -> (CGPoint, Double)? in
+            let strength = finger.strength(at: now)
+            guard strength > 0 else { return nil }
+            return (CGPoint(x: finger.location.x - origin.x, y: finger.location.y - origin.y), strength)
+        }
+        let reach = TrackpadGlow.reach
+        let accent = Color.primary
+        var y = spacing / 2
+        while y < size.height {
+            var x = spacing / 2
+            while x < size.width {
+                var lit = 0.0
+                for (point, strength) in lights {
+                    let distance = hypot(point.x - x, point.y - y)
+                    guard distance < reach else { continue }
+                    let t = 1 - distance / reach
+                    lit = max(lit, t * t * (3 - 2 * t) * strength)
+                }
+                let radius = 0.9 + 1.8 * lit
+                let dot = Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                if lit < 1 { context.fill(dot, with: .color(.primary.opacity(0.12 * (1 - lit)))) }
+                if lit > 0 { context.fill(dot, with: .color(accent.opacity(0.9 * lit))) }
+                x += spacing
+            }
+            y += spacing
+        }
+    }
+}
+
+/// The fingers on the deck's trackpad, for the glow they leave in its dots. A finger that starts on
+/// the keys has none.
+@MainActor @Observable
+private final class TrackpadGlow {
+    struct Finger {
+        var location: CGPoint
+        var began: TimeInterval
+        var ended: TimeInterval?
+
+        func strength(at now: TimeInterval) -> Double {
+            let rise = min(1, max(0, (now - began) / TrackpadGlow.rise))
+            guard let ended else { return rise }
+            return rise * max(0, 1 - (now - ended) / TrackpadGlow.fade)
+        }
+    }
+
+    nonisolated static let reach = 64.0
+    nonisolated static let rise = 0.12
+    nonisolated static let fade = 0.4
+
+    private(set) var fingers: [Int: Finger] = [:]
+
+    func track(_ samples: [TouchSample], startingIn frames: [CGRect]) {
+        let now = Date.timeIntervalSinceReferenceDate
+        for sample in samples {
+            let point = CGPoint(x: sample.location.x, y: sample.location.y)
+            switch sample.phase {
+            case .began:
+                guard frames.contains(where: { $0.contains(point) }) else { continue }
+                fingers[sample.id] = Finger(location: point, began: now)
+            case .moved:
+                fingers[sample.id]?.location = point
+            case .ended, .cancelled:
+                guard fingers[sample.id] != nil else { continue }
+                fingers[sample.id]?.location = point
+                fingers[sample.id]?.ended = now
+                let id = sample.id
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(Self.fade))
+                    if self?.fingers[id]?.ended != nil { self?.fingers[id] = nil }
+                }
+            }
+        }
     }
 }
 

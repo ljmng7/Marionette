@@ -31,6 +31,8 @@ struct InputCapture: UIViewRepresentable {
     /// The deck only: the parts of the view that are trackpad while no finger is down, in the view's
     /// coordinates. Each is an element of its own for VoiceOver and UI tests.
     var trackpadFrames: [CGRect] = []
+    /// The deck only: told of every finger, for the trackpad's touch glow.
+    var onDeckTouches: (([TouchSample]) -> Void)?
 
     func makeUIView(context: Context) -> InputCaptureView {
         InputCaptureView(surface: surface)
@@ -44,6 +46,7 @@ struct InputCapture: UIViewRepresentable {
         view.deckLayout = deckLayout
         view.deckShowsKeys = deckShowsKeys
         view.trackpadFrames = trackpadFrames
+        view.onDeckTouches = onDeckTouches
         // Read so that this view is refreshed when the status changes; the value itself is computed
         // on demand in the view.
         _ = session.statusLine
@@ -77,6 +80,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     var reportsDiagnostics = false
     var deckLayout: DeckLayout?
     var deckShowsKeys = false
+    var onDeckTouches: (([TouchSample]) -> Void)?
     var trackpadFrames: [CGRect] = [] {
         didSet {
             guard surface == .deck, trackpadFrames != oldValue else { return }
@@ -236,6 +240,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
         }
         guard !samples.isEmpty else { return }
         if surface == .deck, let deckLayout { session?.setDeckLayout(deckLayout, showsKeys: deckShowsKeys) }
+        if surface == .deck { onDeckTouches?(samples) }
         session?.handleTouches(samples.sorted { $0.id < $1.id }, on: surface, hitTested: surface == .deck)
     }
 
