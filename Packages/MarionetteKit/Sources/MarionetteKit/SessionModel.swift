@@ -95,6 +95,8 @@ public final class SessionModel: Identifiable {
     public private(set) var wantsEditor = false
     /// True once the session has been connected, whatever became of the connection since.
     @ObservationIgnored public private(set) var hasConnected = false
+    /// How many times it has been: more than once after a reconnection. For diagnostics.
+    @ObservationIgnored public private(set) var connectionCount = 0
 
     public let uiState: SessionUIState
     public let prompts: PromptBroker
@@ -573,6 +575,7 @@ public final class SessionModel: Identifiable {
             setSuspended(true, session)
         }
         phase = .connected
+        connectionCount += 1
         if !hasConnected {
             hasConnected = true
             onFirstConnection?()

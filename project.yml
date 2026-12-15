@@ -60,6 +60,8 @@ targets:
           - _rfb._tcp
           - _ssh._tcp
         LSApplicationCategoryType: public.app-category.productivity
+        # An open session stays connected in the background (BackgroundKeeper).
+        UIBackgroundModes: [audio]
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true
         UIFileSharingEnabled: true

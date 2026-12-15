@@ -846,4 +846,29 @@ final class SessionFlowTests: XCTestCase {
         center.tap()
         XCTAssertTrue(app.waitForRemoteDisplay(containing: "1 clicks"))
     }
+
+    /// Leaving for another app for longer than iOS lets an app linger does not end the session.
+    @MainActor
+    func testTheSessionStaysConnectedInTheBackground() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication.marionette(autoConnect: true, extra: ["-session.uprightKeyboard", "deckKeyboard"])
+        app.remoteDisplay.waitToExist()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "High Performance"))
+        app.element("mac-key-a").waitToExist()
+        Thread.sleep(forTimeInterval: 1)
+        app.element("mac-key-a").tap()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “a”"))
+        let other = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        other.activate()
+        defer { other.terminate() }
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        Thread.sleep(forTimeInterval: 45)
+        XCTAssertEqual(app.state, .runningBackground, "the app was suspended")
+        app.activate()
+        app.remoteDisplay.waitToExist()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "High Performance"))
+        XCTAssertTrue((app.remoteDisplay.value as? String ?? "").contains(" 1 connections"), "it was connected again")
+        app.element("mac-key-s").tap()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “as”"))
+    }
 }

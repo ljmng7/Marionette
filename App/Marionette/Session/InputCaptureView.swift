@@ -193,7 +193,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             let zoom = Int((session.uiState.viewport.magnification * 100).rounded())
             let mode = session.uiState.inputMode == .touch ? "touch mode" : "trackpad mode"
             let display = session.selectedDisplay.map { "display \($0.pixelSize.width)×\($0.pixelSize.height)" } ?? "no display"
-            return "\(session.statusLine), \(mode), zoom \(zoom) %, \(display), \(session.inputTally.summary), \(session.clipboard.sendCount) clipboard sends, \(isFirstResponder ? "has keyboard focus" : "no keyboard focus")"
+            return "\(session.statusLine), \(mode), zoom \(zoom) %, \(display), \(session.inputTally.summary), \(session.clipboard.sendCount) clipboard sends, \(session.connectionCount) connections, \(isFirstResponder ? "has keyboard focus" : "no keyboard focus")"
         }
         set {}
     }

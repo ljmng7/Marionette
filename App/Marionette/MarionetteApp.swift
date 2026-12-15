@@ -57,8 +57,8 @@ final class Bootstrap {
     }
 }
 
-/// Forwards app lifecycle notifications to the open sessions and holds a background grace period
-/// for them.
+/// Forwards app lifecycle notifications to the open sessions and keeps them connected in the
+/// background (``BackgroundKeeper``), or where that cannot be, holds a grace period for them.
 ///
 /// Handled synchronously on the posting thread: drawing has to stop before the system suspends
 /// anything (see ``SessionModel/sceneDidResignActive()``), which SwiftUI's scene phase, delivered
@@ -69,12 +69,16 @@ private final class SessionLifecycle {
     private var observers: [any NSObjectProtocol] = []
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var graceTimer: Task<Void, Never>?
+    private let keeper = BackgroundKeeper()
+    private var keeperWatch: Task<Void, Never>?
     /// iOS allows about 30 s of background work; sessions end earlier so their goodbyes reach the Mac.
     private static let gracePeriod = 25.0
     private static let goodbyeTime = 5.0
 
     init(sessions: SessionStore) {
         self.sessions = sessions
+        keeper.onInterruption = { [weak self] in self?.beginGrace() }
+        keeper.onRecovery = { [weak self] in self?.cancelGrace() }
         let center = NotificationCenter.default
         let handlers: [(Notification.Name, @MainActor (SessionLifecycle) -> Void)] = [
             (UIApplication.willResignActiveNotification, { $0.sessions.applicationWillResignActive() }),
@@ -92,11 +96,32 @@ private final class SessionLifecycle {
         }
     }
 
-    /// Keeps the sessions connected (suspended) for a grace period, then ends them cleanly; they
-    /// reconnect when the app returns.
+    /// The sessions stay connected (suspended) until the app returns.
     private func didEnterBackground() {
         sessions.applicationDidEnterBackground()
-        guard !sessions.sessions.isEmpty, backgroundTask == .invalid else { return }
+        guard !sessions.sessions.isEmpty else { return }
+        guard keeper.start() else {
+            beginGrace()
+            return
+        }
+        keeperWatch?.cancel()
+        keeperWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, let self else { return }
+                // With every session ended, from here or from the other side, nothing is left to keep.
+                if !self.sessions.sessions.contains(where: { $0.phase == .connected || $0.phase.isConnecting }) {
+                    self.keeper.stop()
+                    return
+                }
+            }
+        }
+    }
+
+    /// Keeps the sessions connected (suspended) for a grace period, then ends them cleanly; they
+    /// reconnect when the app returns.
+    private func beginGrace() {
+        guard backgroundTask == .invalid else { return }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Screen sharing session") { [weak self] in
             MainActor.assumeIsolated { self?.graceEnded(waitingForGoodbyes: false) }
         }
@@ -108,10 +133,17 @@ private final class SessionLifecycle {
         }
     }
 
-    private func willEnterForeground() {
+    private func cancelGrace() {
         graceTimer?.cancel()
         graceTimer = nil
         endBackgroundTask()
+    }
+
+    private func willEnterForeground() {
+        keeperWatch?.cancel()
+        keeperWatch = nil
+        keeper.stop()
+        cancelGrace()
         sessions.applicationWillEnterForeground()
     }
 
