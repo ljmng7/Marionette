@@ -172,6 +172,11 @@ actor ARDEngine {
         let allowsHDR = core.allowsHDR && offer.bandwidthProfile == .full
         let desired = requests.map { Self.mode(for: $0, profile: offer.bandwidthProfile, allowsHDR: allowsHDR) }
         highPerformance = HighPerformance(offer: offer, requests: requests, desired: desired, allowsHDR: allowsHDR)
+        let cursor = core.shared.withLock { shared in
+            shared.cursor.isCompositedInFrames = true
+            return shared.cursor
+        }
+        core.cursorUpdates.send(cursor)
         core.note("asking for \(core.videoCodec == .hevc ? "HEVC 4:4:4" : "H.264") pictures")
         // A Mac takes 1.5–2 s and a new stream for each configuration, so the first is already the
         // session's own size and HDR.
@@ -241,7 +246,9 @@ actor ARDEngine {
     }
 
     private static func makeOffer(legs: Int, codec: MediaVideoCodec) -> MediaOffer {
-        var flags: MediaOffer.Flags = [.sixtyFramesPerSecond, .omitCursor]
+        // The Mac draws the pointer into the pictures, at the display's density. The shape it
+        // sends apart is a 1x image in points, soft when drawn on a Retina screen.
+        var flags: MediaOffer.Flags = [.sixtyFramesPerSecond]
         if legs > 1 { flags.insert(.sixtyFramesPerSecondSecondStream) }
         let unkeyed = MediaKey(bytes: Data(count: MediaKey.length))
         return renewed(MediaOffer(
