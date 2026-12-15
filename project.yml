@@ -103,9 +103,22 @@ targets:
     platform: macOS
     sources:
       - path: Tools/MarionetteKeys
+      - path: Tools/MarionetteKeysPowerHelper/PowerHelperProtocol.swift
+      # The privileged helper's launchd job, which SMAppService looks for here.
+      - path: Tools/MarionetteKeysPowerHelper/com.jazminli.MarionetteKeys.PowerHelper.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchDaemons
       # The same icon as the iOS app.
       - path: App/Marionette/Resources/AppIcon.icon
         buildPhase: resources
+    dependencies:
+      - target: MarionetteKeysPowerHelper
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
     info:
       path: Tools/MarionetteKeys/Info.plist
       properties:
@@ -124,6 +137,24 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: NO
         COMBINE_HIDPI_IMAGES: YES
+  # Runs as root under launchd, only to turn lid-close sleep off and on for Marionette Keys.
+  MarionetteKeysPowerHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Tools/MarionetteKeysPowerHelper
+        excludes:
+          - "*.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jazminli.MarionetteKeys.PowerHelper
+        PRODUCT_NAME: MarionetteKeysPowerHelper
+        DEVELOPMENT_TEAM: GZQ8FJW98B
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        SKIP_INSTALL: YES
 schemes:
   Marionette:
     build:

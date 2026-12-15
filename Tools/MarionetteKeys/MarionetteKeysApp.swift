@@ -17,7 +17,10 @@ final class MarionetteKeysApp: NSObject, NSApplicationDelegate {
     private var accessibilityMenuItem: NSMenuItem!
     private var pauseMenuItem: NSMenuItem!
     private var launchAtLoginMenuItem: NSMenuItem!
+    private var preventSleepMenuItem: NSMenuItem!
     private var permissionTimer: Timer?
+    private let sleepGuard = SleepGuard()
+    private static let preventsSleepKey = "PreventsSleep"
 
     static func main() {
         let app = NSApplication.shared
@@ -38,10 +41,13 @@ final class MarionetteKeysApp: NSObject, NSApplicationDelegate {
             promptForAccessibility()
             beginPermissionPolling()
         }
+        sleepGuard.onChange = { [weak self] in self?.refreshMenu() }
+        sleepGuard.setWanted(UserDefaults.standard.bool(forKey: Self.preventsSleepKey))
         refreshMenu()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        sleepGuard.setWanted(false)
         permissionTimer?.invalidate()
         eventTap.stop()
     }
@@ -76,6 +82,10 @@ final class MarionetteKeysApp: NSObject, NSApplicationDelegate {
         )
         launchAtLoginMenuItem.target = self
         menu.addItem(launchAtLoginMenuItem)
+
+        preventSleepMenuItem = NSMenuItem(title: "阻止休眠", action: #selector(togglePreventSleep), keyEquivalent: "")
+        preventSleepMenuItem.target = self
+        menu.addItem(preventSleepMenuItem)
 
         menu.addItem(.separator())
 
@@ -146,6 +156,27 @@ final class MarionetteKeysApp: NSObject, NSApplicationDelegate {
         pauseMenuItem.isHidden = !trusted
         pauseMenuItem.title = eventTap.isPaused ? "恢复监听" : "暂停监听"
         launchAtLoginMenuItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        switch sleepGuard.state {
+        case .off:
+            preventSleepMenuItem.title = "阻止休眠"
+            preventSleepMenuItem.state = .off
+        case .on:
+            preventSleepMenuItem.title = "阻止休眠"
+            preventSleepMenuItem.state = .on
+        case .needsApproval:
+            preventSleepMenuItem.title = "阻止休眠：请在“登录项”中允许 Marionette Keys"
+            preventSleepMenuItem.state = .mixed
+        case .failed:
+            preventSleepMenuItem.title = "阻止休眠：未能生效"
+            preventSleepMenuItem.state = .mixed
+        }
+    }
+
+    @objc private func togglePreventSleep() {
+        let on = !sleepGuard.isWanted
+        UserDefaults.standard.set(on, forKey: Self.preventsSleepKey)
+        sleepGuard.setWanted(on)
+        refreshMenu()
     }
 
     @objc private func openAccessibilitySettings() {
