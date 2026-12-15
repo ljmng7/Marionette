@@ -230,6 +230,21 @@ private struct Fuzzer<Interpreter: GestureInterpreter> {
     }
 
     @Test(arguments: 1...40)
+    func aTrackpadThatHoldsTheButtonNeverLeavesAnythingStuck(seed: Int) {
+        var configuration = GestureConfiguration()
+        configuration.holdPressesButton = true
+        configuration.threeFingerSwipes = true
+        var fuzzer = Fuzzer(
+            interpreter: TrackpadInterpreter(configuration: configuration, zoomAnchor: seed.isMultiple(of: 3) ? .pointer : .touchCentroid),
+            context: seed.isMultiple(of: 2) ? fittedContext() : zoomedContext(),
+            generator: SplitMix64(seed: UInt64(seed) &+ 7000)
+        )
+        for index in 0..<400 { fuzzer.step(index) }
+        fuzzer.finish()
+        #expect(fuzzer.events > 0)
+    }
+
+    @Test(arguments: 1...40)
     func directTouchNeverLeavesAFingerDown(seed: Int) {
         let maximum = seed % 4 + 1
         var fuzzer = Fuzzer(

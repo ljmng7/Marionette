@@ -178,6 +178,11 @@ struct GestureEngine: Sendable, Hashable {
         self.zoomAnchor = zoomAnchor
     }
 
+    /// Whether a third finger joining an undecided two-finger gesture starts a three-finger one.
+    private var takesThreeFingers: Bool {
+        configuration.forwardsGestures || (style == .trackpad && configuration.threeFingerSwipes)
+    }
+
     // MARK: Entry points
 
     mutating func handle(_ samples: [TouchSample], context: inout InteractionContext) -> [InteractionEffect] {
@@ -282,7 +287,7 @@ struct GestureEngine: Sendable, Hashable {
             beginTwoFinger(first: finger.id, second: sample.id, time: sample.timestamp)
         case .panning(let id, _):
             beginTwoFinger(first: id, second: sample.id, time: sample.timestamp)
-        case .twoFinger(let gesture) where configuration.forwardsGestures && gesture.latch == .undecided && touches.count == 3:
+        case .twoFinger(let gesture) where takesThreeFingers && gesture.latch == .undecided && touches.count == 3:
             twoFingerNeedsUpdate = false
             state = .threeFinger(ThreeFinger(ids: Array(touches.keys), startCentroid: centroid(of: Array(touches.keys)), startTime: sample.timestamp))
         case .twoFingerTap:
@@ -455,7 +460,8 @@ struct GestureEngine: Sendable, Hashable {
 
         case .threeFinger(let gesture) where gesture.ids.contains(sample.id):
             state = .idle
-            if gesture.maxTravel <= configuration.tapSlop,
+            if configuration.forwardsGestures,
+               gesture.maxTravel <= configuration.tapSlop,
                sample.timestamp - gesture.startTime <= configuration.maximumTapDuration {
                 firePendingSecondaryClick(&context, &out)
                 lastTap = nil
@@ -558,6 +564,10 @@ struct GestureEngine: Sendable, Hashable {
               time >= finger.startTime + configuration.longPressDuration
         else { return }
         lastTap = nil
+        if style == .trackpad, configuration.holdPressesButton {
+            beginDrag(finger: finger, time: time, &context, &out)
+            return
+        }
         state = .longPressed(finger)
         if context.target != nil {
             out.append(.feedback(.longPress))

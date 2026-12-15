@@ -153,6 +153,12 @@ public struct GestureConfiguration: Sendable, Hashable {
     /// Windows or move between spaces. A two-finger tap then clicks a moment later, once it is clear
     /// it was not the first half of a double tap.
     public var forwardsGestures = false
+    /// Trackpad mode: a finger held still presses the primary button, so that moving it drags and
+    /// lifting it clicks, instead of a long-press being a secondary click.
+    public var holdPressesButton = false
+    /// Trackpad mode: three-finger swipes show Mission Control and Application Windows or move
+    /// between spaces, as with ``forwardsGestures``, while pinching still zooms this device's view.
+    public var threeFingerSwipes = false
     /// Three-finger travel that makes a swipe.
     public var threeFingerSwipeDistance = 36.0
 
@@ -227,6 +233,10 @@ public struct TouchInterpreter: GestureInterpreter, Hashable {
 /// | Long-press, move — or double-tap-and-hold, move | drag with the primary button |
 /// | Two-finger tap | secondary click at the cursor |
 /// | Two-finger move / pinch | scroll at the cursor, or zoom — whichever starts first, until the fingers lift |
+///
+/// With ``GestureConfiguration/holdPressesButton``, a long-press presses the primary button at the
+/// cursor instead: moving then drags, and lifting releases it (a click if the finger stayed put).
+/// With ``GestureConfiguration/threeFingerSwipes``, the three-finger swipes below work too.
 ///
 /// With ``GestureConfiguration/forwardsGestures`` (a trackpad surface of its own), as on a Mac:
 ///

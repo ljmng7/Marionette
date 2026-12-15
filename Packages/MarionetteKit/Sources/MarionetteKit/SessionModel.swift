@@ -262,11 +262,17 @@ public final class SessionModel: Identifiable {
         inputPreferences = preferences
         let gestures = preferences.gestureConfiguration
         touchInterpreter = TouchInterpreter(configuration: gestures)
-        stageTrackpad = TrackpadInterpreter(configuration: gestures, zoomAnchor: .touchCentroid)
+        // As a trackpad, a finger held still holds the button down for a drag, and three fingers
+        // swipe between spaces and to Mission Control.
+        var stageGestures = gestures
+        stageGestures.holdPressesButton = true
+        stageGestures.threeFingerSwipes = true
+        stageTrackpad = TrackpadInterpreter(configuration: stageGestures, zoomAnchor: .touchCentroid)
         // A trackpad of its own works like a Mac's: pinch, rotate and the other gestures go to the
         // remote app instead of zooming this device's view.
         var padGestures = gestures
         padGestures.forwardsGestures = true
+        padGestures.holdPressesButton = true
         deckTrackpad = TrackpadInterpreter(configuration: padGestures, zoomAnchor: .pointer)
         pointerInterpreter = PointerInterpreter(configuration: gestures)
         prompts = PromptBroker(computer: computer, secrets: dependencies.secrets, access: dependencies.owner.makeAccess())

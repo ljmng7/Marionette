@@ -234,10 +234,11 @@ private func centre(_ rect: PixelRect) -> PixelPoint {
     }
 
     /// Puts a finger down and keeps it still until the press is long: moving it then drags with
-    /// the primary button, in touch mode and in trackpad mode alike.
+    /// the primary button, in touch mode and in trackpad mode alike. (As a trackpad, the button
+    /// goes down as soon as the press is long.)
     private func longPress(_ model: SessionModel, at location: ViewPoint) async throws {
         var isLong = false
-        model.onFeedback = { if $0 == .longPress { isLong = true } }
+        model.onFeedback = { if $0 == .longPress || $0 == .dragBegan { isLong = true } }
         model.handleTouches([TouchSample(id: 1, phase: .began, location: location, timestamp: ProcessInfo.processInfo.systemUptime)], on: .stage)
         try await waitUntil { isLong }
     }
