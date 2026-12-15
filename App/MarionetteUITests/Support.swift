@@ -50,6 +50,18 @@ extension XCUIApplication {
         buttons["Show Other Display in New Window"].waitToExist().tap()
     }
 
+    /// Turns the device on its side and waits for the session to follow.
+    func turnToLandscape() throws {
+        let display = remoteDisplay
+        let deadline = Date.now.addingTimeInterval(20)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        while frame.width < frame.height || display.frame.width < display.frame.height {
+            try XCTSkipIf(Date.now > deadline, "the interface did not rotate to landscape on this device")
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
     /// Opens the control strip if it is folded into its handle.
     func showControls() {
         if buttons["collapse-controls"].waitForExistence(timeout: 2) { return }
@@ -57,14 +69,16 @@ extension XCUIApplication {
         buttons["collapse-controls"].waitToExist()
     }
 
-    /// Chooses the named state from the keyboard control's menu (press and hold): "Trackpad",
-    /// "Mac Keyboard", "System Keyboard" or "Hidden".
+    /// Chooses the named state from the keyboard control's menu (press and hold): "Mac Keyboard",
+    /// "System Keyboard" or "Hidden", which is there only on the device's side.
     func showInputPanel(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         showControls()
         let control = buttons["input-panel"].waitToExist()
         if (control.value as? String) != title {
             control.press(forDuration: 1.0)
-            buttons[title].firstMatch.waitToExist().tap()
+            // On its side the Mac keyboard is three choices, one for each place it can have.
+            let fullWidth = buttons["\(title) (Full Width)"].firstMatch
+            (title == "Mac Keyboard" && fullWidth.waitForExistence(timeout: 2) ? fullWidth : buttons[title].firstMatch).waitToExist().tap()
             // The strip moves when a panel comes or goes; let it settle before aiming at it again.
             Thread.sleep(forTimeInterval: 0.8)
         }

@@ -28,6 +28,7 @@ struct InputCapture: UIViewRepresentable {
     var deckLayout: DeckLayout?
     /// The deck only: it shows the Mac keyboard, not the trackpad alone.
     var deckShowsKeys = false
+    var deckLeavesPointer = false
     /// The deck only: the parts of the view that are trackpad while no finger is down, in the view's
     /// coordinates. Each is an element of its own for VoiceOver and UI tests.
     var trackpadFrames: [CGRect] = []
@@ -45,6 +46,7 @@ struct InputCapture: UIViewRepresentable {
         view.reportsDiagnostics = reportsDiagnostics
         view.deckLayout = deckLayout
         view.deckShowsKeys = deckShowsKeys
+        view.deckLeavesPointer = deckLeavesPointer
         view.trackpadFrames = trackpadFrames
         view.onDeckTouches = onDeckTouches
         // Read so that this view is refreshed when the status changes; the value itself is computed
@@ -80,6 +82,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     var reportsDiagnostics = false
     var deckLayout: DeckLayout?
     var deckShowsKeys = false
+    var deckLeavesPointer = false
     var onDeckTouches: (([TouchSample]) -> Void)?
     var trackpadFrames: [CGRect] = [] {
         didSet {
@@ -88,6 +91,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }
+    private var trackpadBottom: Double? { trackpadFrames.map { Double($0.maxY) }.max() }
     private var trackpadElements: [UIAccessibilityElement]?
     private var touchIDs: [UITouch: Int] = [:]
     private var nextTouchID = 0
@@ -119,6 +123,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
             center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
             center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+            center.addObserver(self, selector: #selector(stageLeft(_:)), name: Self.stageLeft, object: nil)
             installPointerSupport()
             let fileDrops = FileDropHandler(view: self)
             addInteraction(UIDropInteraction(delegate: fileDrops))
@@ -146,7 +151,8 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
         guard super.point(inside: point, with: event) else { return false }
         guard surface == .deck else { return true }
         guard let session, let deckLayout else { return false }
-        session.setDeckLayout(deckLayout, showsKeys: deckShowsKeys)
+        if deckLeavesPointer, let event, event.type != .touches || !event.buttonMask.isEmpty { return false }
+        session.setDeckLayout(deckLayout, showsKeys: deckShowsKeys, height: trackpadBottom)
         return session.deckTrackpadClaims(ViewPoint(point))
     }
 
@@ -239,7 +245,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             }
         }
         guard !samples.isEmpty else { return }
-        if surface == .deck, let deckLayout { session?.setDeckLayout(deckLayout, showsKeys: deckShowsKeys) }
+        if surface == .deck, let deckLayout { session?.setDeckLayout(deckLayout, showsKeys: deckShowsKeys, height: trackpadBottom) }
         if surface == .deck { onDeckTouches?(samples) }
         session?.handleTouches(samples.sorted { $0.id < $1.id }, on: surface, hitTested: surface == .deck)
     }
@@ -418,8 +424,26 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
         }
     }
 
+    /// Upright a keyboard is always up: the key that puts an iPad's away only makes it come back. When
+    /// the app hides it, this view is still first responder; when another field has it, it is not hidden.
+    private func restoreUprightKeyboard() {
+        guard surface == .stage, showsSoftwareKeyboard, session?.uiState.isDeckUpright == true, !isFirstResponder else { return }
+        updateFirstResponder()
+    }
+
+    /// Turning the device puts a new stage in the old one's place, and for a moment there are both: the
+    /// old one can take the keyboard's focus back, and goes with it.
+    private static let stageLeft = Notification.Name("InputCaptureView.stageLeft")
+
+    @objc private func stageLeft(_ notification: Notification) {
+        updateFirstResponder()
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window == nil, surface == .stage {
+            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.stageLeft, object: nil) }
+        }
         updateFirstResponder()
     }
 
@@ -469,6 +493,8 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     /// Whether the system's keyboard frame excludes the bar of Mac keys (iOS 27 floats the bar above
     /// the keyboard; iOS 26 includes it). Learned from where the bar really is.
     private var keyboardFrameOmitsAccessory = false
+    /// The keyboard was last said to go rather than to come or move.
+    private var isKeyboardHidden = false
     /// Where the bar's top stood for each keyboard frame reported since the keyboard came up, as
     /// measured once the frame had been taken up.
     private var measuredTops: [(keyboard: CGRect, top: CGFloat)] = []
@@ -477,9 +503,13 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
         guard let window, let end = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let hidden = notification.name == UIResponder.keyboardWillHideNotification
         let keyboard = convert(end, from: window.screen.coordinateSpace)
-        guard !hidden, keyboard.height > 0 else {
+        // Turning the device with the keyboard up, the system says that it goes, and then once more that
+        // its bar is there.
+        if notification.name != UIResponder.keyboardDidChangeFrameNotification { isKeyboardHidden = hidden }
+        guard !isKeyboardHidden, keyboard.height > 0 else {
             measuredTops = []
             session?.setKeyboardOverlap(0)
+            if hidden { DispatchQueue.main.async { [weak self] in self?.restoreUprightKeyboard() } }
             return
         }
         var top = max(keyboard.minY, bounds.minY)
@@ -494,6 +524,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
                 top = min(top, max(frame.minY, bounds.minY))
                 measuredTops.removeAll { isSame($0.keyboard) }
                 measuredTops.append((keyboard, top))
+                session?.setUprightKeyboardHeight(window.bounds.maxY - convert(CGPoint(x: 0, y: frame.minY), to: window).y)
                 // A floating keyboard dragged about reports a frame wherever it is let go.
                 if measuredTops.count > 8 { measuredTops.removeFirst() }
             } else if let measured = measuredTops.first(where: { isSame($0.keyboard) }) {

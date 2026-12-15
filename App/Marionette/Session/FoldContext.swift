@@ -53,6 +53,16 @@ struct FoldContext: Hashable {
         CGSize(width: size.height + insets.top + insets.bottom, height: size.width + insets.leading + insets.trailing)
     }
 
+    /// ``landscapePane(in:insets:)`` when the session is, or will be once connected, upright with the deck
+    /// below the picture; `nil` when it is not. The window's own shape decides: what an iPad's keyboard
+    /// leaves of an upright one is wider than tall.
+    @MainActor
+    static func uprightPane(in proxy: GeometryProxy, docksUpright: Bool, override: FoldOverride?) -> CGSize? {
+        guard docksUpright, override == nil, resolve(proxy).pose == .flat else { return nil }
+        let window = landscapePane(in: proxy.size, insets: proxy.safeAreaInsets)
+        return window.width > window.height ? window : nil
+    }
+
     /// The context a `-MarionetteFoldOverride` argument stands for, in a container of the given size.
     static func simulated(_ override: FoldOverride, in size: CGSize) -> FoldContext {
         let thickness = 12.0

@@ -39,6 +39,13 @@ struct SessionScreen: View {
     /// edges are not the screen's.
     private var ownsTheScreen: Bool { showsRemoteDisplay && session.uiState.isFullScreen && !session.uiState.isWindowed }
 
+    /// The deck lies over the whole stage, with the picture at its top edge: the clock would be drawn over
+    /// the remote menu bar.
+    private var deckTakesStatusBar: Bool {
+        let ui = session.uiState
+        return session.shownDeckSurface != nil && !ui.isDeckUpright && !ui.isDeckDocked && !ui.isWindowed
+    }
+
     var body: some View {
         NavigationStack {
             content
@@ -57,7 +64,7 @@ struct SessionScreen: View {
         .preferredColorScheme(showsRemoteDisplay ? .dark : nil)
         // Full screen only: no clock or home indicator, and edge swipes go to the remote desktop
         // first (its Dock, menu bar, hot corners), so system gestures need a second swipe.
-        .statusBarHidden(ownsTheScreen)
+        .statusBarHidden(ownsTheScreen || deckTakesStatusBar)
         .persistentSystemOverlays(ownsTheScreen ? .hidden : .automatic)
         .defersSystemGestures(on: ownsTheScreen ? .all : [])
         .background {
@@ -85,7 +92,7 @@ struct SessionScreen: View {
         }
         .onAppear {
             session.onFeedback = { [haptics] in haptics.play($0) }
-            session.uiState.uprightKeepsSystemKeyboard = UIDevice.current.userInterfaceIdiom == .phone
+            session.uiState.isPhone = UIDevice.current.userInterfaceIdiom == .phone
             ExternalDisplayController.shared.sessionAppeared(session)
         }
         .onDisappear {
@@ -128,8 +135,6 @@ struct SessionScreen: View {
                 foldOverride: launchOptions.foldOverride,
                 onPoseChange: { session.setDeckDocked($0 == .docked) },
                 docksUpright: session.externalDisplayMode != .externalOnly,
-                // An iPhone is too narrow for the Mac keyboard: upright, it keeps the system's.
-                uprightKeepsKeyboard: UIDevice.current.userInterfaceIdiom == .phone,
                 uprightPictureAspect: Self.aspect(of: session.uiState.viewport.contentSize),
                 onUprightPaneChange: { pane in session.setUprightPane(pane.map { ViewSize(width: $0.width, height: $0.height) }) }
             ) {

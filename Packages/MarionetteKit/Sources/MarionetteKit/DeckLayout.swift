@@ -30,15 +30,54 @@ public struct DeckLayout: Sendable, Hashable {
     /// The parts of the surface beside the keys that work as a trackpad: none, one, or a band above
     /// and a band below.
     public var trackpadRegions: [ViewRect]
+    /// The remote picture, when the deck lies over the whole stage: touches there are never the deck's.
+    public var picture: ViewRect?
+    /// The deck lies over the stage rather than fill a pane of its own.
+    public var isOverStage = false
     /// The button that switches between the keyboard and the trackpad alone. It lies on the trackpad
     /// region nearest the bottom right corner, or in that corner when there is none, so that it stays
     /// where it is when the keys go.
     public var trackpadButton: ViewRect
 
+    /// The trackpad once it has grown over the keys: its regions, the keys' place and the gaps between
+    /// them, which overlap so that all of it is one surface.
+    public var grownTrackpadRegions: [ViewRect] {
+        let gap = Self.keySpacing
+        // Reaching a little into what it joins, so that no line is left between them.
+        let overlap = 1.0
+        let joints = trackpadRegions.flatMap { region -> [ViewRect] in
+            let left = max(region.minX, keys.minX), right = min(region.maxX, keys.maxX)
+            let top = max(region.minY, keys.minY), bottom = min(region.maxY, keys.maxY)
+            var joints: [ViewRect] = []
+            if right > left {
+                for edge in [keys.minY - gap, keys.maxY] where abs(edge - region.maxY) < 1 || abs(edge + gap - region.minY) < 1 {
+                    joints.append(ViewRect(x: left, y: edge - overlap, width: right - left, height: gap + 2 * overlap))
+                }
+            }
+            if bottom > top {
+                for edge in [keys.minX - gap, keys.maxX] where abs(edge - region.maxX) < 1 || abs(edge + gap - region.minX) < 1 {
+                    joints.append(ViewRect(x: edge - overlap, y: top, width: gap + 2 * overlap, height: bottom - top))
+                }
+            }
+            return joints
+        }
+        return trackpadRegions + [keys] + joints
+    }
+
     /// The tallest a row of keys is drawn; a row of the function keys is ``MacKeyboardLayout/Row/heightFactor`` of it.
     public static let maximumRowHeight = 54.0
-    /// The height of a row when the keys stand on the bottom edge.
-    public static let uprightRowHeight = 60.0
+    /// The height of a row when the keys stand on the bottom edge and nothing says otherwise: with the
+    /// others, about as tall as the system keyboard with the bar above it.
+    public static let uprightRowHeight = 54.0
+    /// The least a row can be made to match a system keyboard.
+    static let minimumUprightRowHeight = 40.0
+    /// The height of a row that makes `rows` of them `height` tall together, or `nil` when that is too
+    /// little to type on.
+    public static func rowHeight(rows: Int, height: Double) -> Double? {
+        let row = (height - keySpacing * Double(rows - 1)) / Double(max(rows, 1))
+        return row >= minimumUprightRowHeight ? row : nil
+    }
+
     /// The gap between neighbouring keys, and between the keys and a trackpad region.
     public static let keySpacing = 4.0
     /// The least height the keys need to keep the function row.
@@ -57,12 +96,18 @@ public struct DeckLayout: Sendable, Hashable {
     /// - Parameter keysAtBottom: The keys stand on the bottom edge and all the room above them is
     ///   one trackpad, as on a laptop held upright, rather than centred between two bands. The
     ///   function row is then as tall as the others: there is room to spare.
-    /// - Parameter extraKeyHeight: With `keysAtBottom`, height shared among the rows on top of their
-    ///   usual height: the strip the system keeps at the bottom edge, which the keys take.
-    public init(in size: ViewSize, keysAtBottom: Bool = false, extraKeyHeight: Double = 0) {
+    /// - Parameter bottomRowHeight: With `keysAtBottom`, the height of a row.
+    /// - Parameter keyboard: The keys to lay out; by default the full keyboard, or as much of it as the
+    ///   height allows.
+    public init(
+        in size: ViewSize,
+        keysAtBottom: Bool = false,
+        bottomRowHeight: Double = uprightRowHeight,
+        keyboard given: MacKeyboardLayout? = nil
+    ) {
         let gap = Self.keySpacing
         let whole = ViewRect(size: ViewSize(width: max(0, size.width), height: max(0, size.height)))
-        var keyboard = whole.height >= Self.functionRowMinimumHeight ? MacKeyboardLayout.ansi : .ansiCompact
+        var keyboard = given ?? (whole.height >= Self.functionRowMinimumHeight ? .ansi : .ansiCompact)
         if keysAtBottom {
             keyboard.rows = keyboard.rows.map { row in
                 var row = row
@@ -72,8 +117,7 @@ public struct DeckLayout: Sendable, Hashable {
         }
         let weights = keyboard.rows.reduce(0) { $0 + $1.heightFactor }
         let gaps = gap * Double(keyboard.rows.count - 1)
-        // Upright there is room to spare, so the keys are a little taller.
-        let rowHeight = keysAtBottom ? Self.uprightRowHeight + max(0, extraKeyHeight) / weights : Self.maximumRowHeight
+        let rowHeight = keysAtBottom ? bottomRowHeight : Self.maximumRowHeight
         let fullHeight = rowHeight * weights + gaps
         self.keyboard = keyboard
 
@@ -117,6 +161,127 @@ public struct DeckLayout: Sendable, Hashable {
             width: max(0, width),
             height: max(0, height)
         )
+    }
+
+    // MARK: Over the stage
+
+    /// The margin the deck keeps from the screen's edges.
+    public static let margin = 6.0
+    /// The most of the stage's height that the keys take, margin included: on an iPhone on its side,
+    /// about what the system keyboard and the bar above it do.
+    static let overlayShare = 0.6
+    /// The function row's height over the stage, relative to the others'.
+    static let overlayFunctionRowFactor = 0.75
+
+    /// How far up from the bottom of a stage of this height the picture gives way to the deck. The same
+    /// with the keys or without, so that going between the two leaves the picture where it is.
+    public static func overlap(inStageOfHeight height: Double) -> Double {
+        // The picture stands right on the keys: the trackpad is at its sides.
+        overlayKeysHeight(inStageOfHeight: height) + margin + keySpacing
+    }
+
+    private static func overlayKeysHeight(inStageOfHeight height: Double) -> Double {
+        let keyboard = overlayKeyboard
+        let full = maximumRowHeight * keyboard.unitHeight + keySpacing * Double(keyboard.rows.count - 1)
+        return max(0, min(full, (height * overlayShare).rounded() - margin))
+    }
+
+    private static var overlayKeyboard: MacKeyboardLayout {
+        var keyboard = MacKeyboardLayout.ansi
+        keyboard.rows[0].heightFactor = overlayFunctionRowFactor
+        return keyboard
+    }
+
+    /// The deck over a whole stage, in the stage's coordinates: the keys on the bottom edge, at one side
+    /// of it or all along it, and everything that is neither keys nor picture one trackpad. The regions
+    /// overlap or touch, so that it is in one piece wherever the picture and the keys let it be.
+    ///
+    /// - Parameter picture: Where the remote picture is drawn; only what shows above the deck counts.
+    /// - Parameter housing: What the camera housing takes at either side. Keys keep clear of it; the
+    ///   trackpad does not.
+    public static func overStage(
+        _ size: ViewSize,
+        picture: ViewRect,
+        placement: KeyboardPlacement,
+        showsKeys: Bool,
+        housing: ViewInsets = .zero
+    ) -> DeckLayout {
+        let gap = keySpacing
+        let left = margin, top = margin, right = size.width - margin, bottom = size.height - margin
+        var layout = DeckLayout(in: .zero)
+        layout.isOverStage = true
+        layout.keyboard = overlayKeyboard
+
+        let keysHeight = overlayKeysHeight(inStageOfHeight: size.height)
+        let firstKey = max(left, housing.left), lastKey = min(right, size.width - housing.right)
+        var keysWidth = max(0, lastKey - firstKey)
+        if placement != .full {
+            // Keys a little wider than tall, and the rest beside them is trackpad.
+            let rowHeight = (keysHeight - gap * Double(layout.keyboard.rows.count - 1)) / layout.keyboard.unitHeight
+            keysWidth = min(keysWidth, ((rowHeight + gap) * columnKeyRatio * layout.keyboard.unitWidth - gap).rounded())
+        }
+        layout.keys = ViewRect(x: placement == .right ? lastKey - keysWidth : firstKey, y: bottom - keysHeight, width: keysWidth, height: keysHeight)
+        (layout.keyFrames, layout.keyUnit) = frames(of: layout.keyboard, in: layout.keys)
+
+        // The picture ends where the deck begins, whatever of it runs on below.
+        let limit = size.height - overlap(inStageOfHeight: size.height)
+        let pictureLeft = min(max(picture.minX, 0), size.width), pictureRight = min(max(picture.maxX, 0), size.width)
+        let pictureBottom = min(max(picture.maxY, 0), limit)
+        let hasPicture = pictureRight > pictureLeft && pictureBottom > max(0, picture.minY)
+        layout.picture = hasPicture
+            ? ViewRect(x: pictureLeft, y: max(0, picture.minY), width: pictureRight - pictureLeft, height: pictureBottom - max(0, picture.minY))
+            : nil
+
+        let keysTop = showsKeys ? layout.keys.minY - gap : bottom
+        let below = hasPicture ? pictureBottom + gap : top
+        var regions: [ViewRect] = []
+        func add(_ minX: Double, _ minY: Double, _ maxX: Double, _ maxY: Double) {
+            guard maxX - minX >= minimumBand, maxY - minY >= minimumBand else { return }
+            regions.append(ViewRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
+        }
+        add(left, below, right, keysTop)
+        if showsKeys {
+            add(left, below, layout.keys.minX - gap, bottom)
+            add(layout.keys.maxX + gap, below, right, bottom)
+        }
+        if hasPicture {
+            add(left, top, pictureLeft - gap, keysTop)
+            add(pictureRight + gap, top, right, keysTop)
+            if showsKeys {
+                // Past the keys' end a side runs on down beside them, with no gap where they meet.
+                add(left, top, min(pictureLeft, layout.keys.minX) - gap, bottom)
+                add(max(pictureRight, layout.keys.maxX) + gap, top, right, bottom)
+            }
+        }
+        // The largest first: to VoiceOver each is an element, and the first is the one to land on.
+        layout.trackpadRegions = regions.sorted { $0.width * $0.height > $1.width * $1.height }
+        return layout
+    }
+
+    /// The trackpad over a stage with no keys on it: all that the picture leaves of it, down to `bottom`.
+    /// `nil` when the picture leaves nothing worth drawing. The picture is its own to the last point, also
+    /// within the margin that the trackpad keeps from the screen's edges.
+    public static func aroundPicture(_ picture: ViewRect, in size: ViewSize, bottom: Double) -> DeckLayout? {
+        let left = max(0, picture.minX), right = min(size.width, picture.maxX)
+        let top = max(0, picture.minY), end = min(size.height, picture.maxY)
+        guard right > left, end > top else { return nil }
+        var layout = DeckLayout(in: .zero)
+        layout.isOverStage = true
+        layout.keys = .zero
+        layout.keyFrames = []
+        layout.picture = ViewRect(x: left, y: top, width: right - left, height: end - top)
+        var regions: [ViewRect] = []
+        func add(_ minX: Double, _ minY: Double, _ maxX: Double, _ maxY: Double) {
+            guard maxX - minX >= minimumBand, maxY - minY >= minimumBand else { return }
+            regions.append(ViewRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
+        }
+        add(margin, margin, left - keySpacing, bottom)
+        add(right + keySpacing, margin, size.width - margin, bottom)
+        add(margin, margin, size.width - margin, top - keySpacing)
+        add(margin, end + keySpacing, size.width - margin, bottom)
+        guard !regions.isEmpty else { return nil }
+        layout.trackpadRegions = regions.sorted { $0.width * $0.height > $1.width * $1.height }
+        return layout
     }
 
     /// Rows as tall as the height allows up to ``maximumRowHeight``, keys as wide as the width

@@ -631,6 +631,36 @@
         }
       }
     },
+    "Mac Keyboard (Full Width)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 键盘（铺满）"
+          }
+        }
+      }
+    },
+    "Mac Keyboard (Left)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 键盘（左）"
+          }
+        }
+      }
+    },
+    "Mac Keyboard (Right)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 键盘（右）"
+          }
+        }
+      }
+    },
     "Make sure your account is allowed to sign in." : {
       "localizations" : {
         "zh-Hans" : {

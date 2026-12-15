@@ -16,35 +16,29 @@ struct MacKeyboardView: View {
     let session: SessionModel
     /// The deck's layout: the keys are drawn where it reads them.
     let layout: DeckLayout
+    /// The screen less the deck's margin, in the layout's coordinates, when the keys stand at its bottom
+    /// edge: the keys in its corners follow their curve.
+    var screen: CGRect?
 
     var body: some View {
         let pressed = session.uiState.deckPressedKeys
+        // On a screen with square corners, the keyboard has the trackpad's.
+        let corner = ScreenCorner(screen: screen, radius: screen == nil ? 0 : max(TrackpadOutline.radius, Self.displayCornerRadius - DeckLayout.margin))
         ZStack(alignment: .topLeading) {
             ForEach(layout.keyFrames, id: \.key.id) { placed in
                 // ← and → are drawn half height, level with ↓, as on a Magic Keyboard; the whole
-                // column still reads as the key.
+                // column still reads as the key. In a corner as round as an iPhone's, half a key is
+                // too little to see, and both are whole.
                 let isSideArrow = placed.key.id == "leftArrow" || placed.key.id == "rightArrow"
-                keyCap(placed.key, pressed: pressed.contains(placed.key.id))
-                    .padding(.top, isSideArrow ? (placed.frame.height + DeckLayout.keySpacing) / 2 : 0)
+                let inset = isSideArrow && corner.radius < 30 ? (placed.frame.height + DeckLayout.keySpacing) / 2 : 0
+                let frame = CGRect(x: placed.frame.x, y: placed.frame.y + inset, width: placed.frame.width, height: placed.frame.height - inset)
+                keyCap(placed.key, pressed: pressed.contains(placed.key.id), shape: corner.shape(ofKeyAt: frame), size: frame.size)
+                    .padding(.top, inset)
                     .frame(width: placed.frame.width, height: placed.frame.height)
                     .offset(x: placed.frame.x - layout.keys.x, y: placed.frame.y - layout.keys.y)
             }
         }
         .frame(width: layout.keys.width, height: layout.keys.height, alignment: .topLeading)
-        // The keyboard's body: the keys sit in a dark tray a little larger than they are. Upright,
-        // they stand on the black around the picture instead.
-        .background {
-            if !session.uiState.isDeckUpright {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(white: 0.13), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(LinearGradient(colors: [Color(white: 0.32), Color(white: 0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                    }
-                    .padding(-4)
-                    .accessibilityHidden(true)
-            }
-        }
         .environment(\.colorScheme, .dark)
         // Key width is bounded by the screen, so legends stop growing at the largest
         // non-accessibility size.
@@ -54,30 +48,24 @@ struct MacKeyboardView: View {
         .accessibilityIdentifier("mac-keyboard")
     }
 
-    /// Upright, the keyboard's bottom corners sit in the screen's, so fn and → follow its curve,
-    /// less the deck's margin.
-    private func outerCorners(of key: MacKeyboardLayout.Key) -> (leading: Double, trailing: Double) {
-        guard session.uiState.isDeckUpright else { return (MagicKeyCap<EmptyView>.radius, MagicKeyCap<EmptyView>.radius) }
-        let screen = max(MagicKeyCap<EmptyView>.radius, Self.displayCornerRadius - 6)
-        return (key.id == "function" ? screen : MagicKeyCap<EmptyView>.radius, key.id == "rightArrow" ? screen : MagicKeyCap<EmptyView>.radius)
-    }
+    /// The radius of the keys' corners, and of the trackpad's beside them.
+    nonisolated static let cornerRadius = 5.0
 
     /// The radius of the screen's corners. UIKit does not publish it; a screen without rounded
     /// corners has none.
-    private static var displayCornerRadius: Double {
+    static var displayCornerRadius: Double {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
         return (screen?.value(forKey: "_displayCornerRadius") as? Double) ?? 0
     }
 
     @ViewBuilder
-    private func keyCap(_ key: MacKeyboardLayout.Key, pressed: Bool) -> some View {
-        let corners = outerCorners(of: key)
+    private func keyCap(_ key: MacKeyboardLayout.Key, pressed: Bool, shape: KeyShape, size: CGSize) -> some View {
         if case .modifier(let modifier) = key.role {
             let state = session.uiState.modifiers.state(of: modifier, side: key.modifierSide)
             MagicKeyCap(
                 isPressed: pressed,
-                bottomLeadingRadius: corners.leading,
-                bottomTrailingRadius: corners.trailing,
+                shape: shape,
+                isSmall: MagicKeyLegend.isSmall(size),
                 isLatched: state != .off,
                 isLocked: state == .locked,
                 accessibilityName: key.accessibilityName,
@@ -85,33 +73,68 @@ struct MacKeyboardView: View {
                 onPress: { session.tapModifier(modifier, side: key.modifierSide) },
                 onRelease: {}
             ) {
-                MagicKeyLegend(key: key)
+                MagicKeyLegend(key: key, size: size, isCut: shape.isCut)
             }
             .accessibilityIdentifier(key.modifierSide == .left || modifier == .function ? "modifier-\(modifier.rawValue)" : "modifier-\(modifier.rawValue)-right")
         } else {
             MagicKeyCap(
                 isPressed: pressed,
-                bottomLeadingRadius: corners.leading,
-                bottomTrailingRadius: corners.trailing,
+                shape: shape,
+                isSmall: MagicKeyLegend.isSmall(size),
                 accessibilityName: key.accessibilityName,
                 onPress: { session.pressMacKey(key.key) },
                 onRelease: { session.releaseMacKey(key.key) }
             ) {
-                MagicKeyLegend(key: key, isCapsLockOn: session.uiState.isMacKeyboardCapsLockOn)
+                MagicKeyLegend(key: key, size: size, isCut: shape.isCut, isCapsLockOn: session.uiState.isMacKeyboardCapsLockOn)
             }
             .accessibilityIdentifier("mac-key-\(key.id)")
         }
     }
 }
 
+/// The rounded rectangle the bottom corners of the keyboard have to stay within.
+private struct ScreenCorner {
+    var screen: CGRect?
+    var radius: Double
+
+    func shape(ofKeyAt frame: CGRect) -> KeyShape {
+        guard let screen, radius > KeyShape.radius else { return KeyShape() }
+        var shape = KeyShape()
+        shape.screen = screen.offsetBy(dx: -frame.minX, dy: -frame.minY)
+        shape.screenRadius = radius
+        // Only the key whose own corner lies outside the curve loses anything that shows.
+        let center = CGPoint(x: min(max(frame.midX, screen.minX + radius), screen.maxX - radius), y: screen.maxY - radius)
+        shape.isCut = radius > 30 && [frame.minX, frame.maxX].contains { x in
+            let beyond = x < screen.minX + radius || x > screen.maxX - radius
+            return beyond && frame.maxY > center.y && hypot(x - center.x, frame.maxY - center.y) > radius + 6
+        }
+        return shape
+    }
+}
+
+/// A key cap: a rounded rectangle, less what the screen's corner takes of it.
+private struct KeyShape: Shape {
+    static let radius = MacKeyboardView.cornerRadius
+    var screen: CGRect?
+    var screenRadius = 0.0
+    var isCut = false
+
+    nonisolated func path(in rect: CGRect) -> Path {
+        let cap = Path(roundedRect: rect, cornerRadius: Self.radius, style: .continuous)
+        guard let screen else { return cap }
+        // The top corners of the screen are far above: only the bottom ones matter here.
+        let inside = Path(roundedRect: screen.offsetBy(dx: rect.minX, dy: rect.minY), cornerRadius: screenRadius, style: .circular)
+        return cap.intersection(inside)
+    }
+}
+
 /// One key of the Magic Keyboard: a black cap with a soft top edge, raised off the tray by a thin
 /// shadow, that sinks when pressed. The deck reads the touches, so the cap only draws them.
 private struct MagicKeyCap<Label: View>: View {
-    static var radius: Double { 5 }
-
     var isPressed: Bool
-    var bottomLeadingRadius = Self.radius
-    var bottomTrailingRadius = Self.radius
+    var shape: KeyShape
+    /// Too small a key for the usual room around its legend.
+    var isSmall = false
     /// A modifier that is down for the next key, or locked.
     var isLatched = false
     var isLocked = false
@@ -123,15 +146,15 @@ private struct MagicKeyCap<Label: View>: View {
 
     var body: some View {
         label
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
+            .padding(.horizontal, isSmall ? 2 : 5)
+            .padding(.vertical, isSmall ? 2 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(Color(white: isLatched ? 1 : 0.94))
             // Like a MacBook's: a flat black cap, a hairline lighter at its top edge.
             .background(capColor, in: shape)
             .overlay {
                 shape
-                    .strokeBorder(isLatched ? Color(white: 0.85) : Color(white: 1, opacity: 0.07), lineWidth: isLatched ? 1 : 0.5)
+                    .stroke(isLatched ? Color(white: 0.85) : Color(white: 1, opacity: 0.07), lineWidth: isLatched ? 1 : 0.5)
             }
             .overlay(alignment: .topLeading) {
                 if isLocked {
@@ -152,59 +175,73 @@ private struct MagicKeyCap<Label: View>: View {
             }
     }
 
-    private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: Self.radius,
-            bottomLeadingRadius: bottomLeadingRadius,
-            bottomTrailingRadius: bottomTrailingRadius,
-            topTrailingRadius: Self.radius,
-            style: .continuous
-        )
-    }
-
     private var capColor: Color {
         if isLatched { return Color(white: 0.30) }
         return Color(white: isPressed ? 0.26 : 0.13)
     }
 }
 
-/// What is printed on a key, as on the Simplified Chinese Magic Keyboard.
+/// What is printed on a key, as on the Simplified Chinese Magic Keyboard. Legends shrink with the key,
+/// and on an iPhone's narrowest keys leave out what would not be legible: the second mark of a pair and
+/// the modifiers' names.
 private struct MagicKeyLegend: View {
     let key: MacKeyboardLayout.Key
+    let size: CGSize
+    /// In a screen corner that takes the key's own outer corner.
+    var isCut = false
     /// Lights the 中/英 key's dot, as the Mac's green light.
     var isCapsLockOn = false
 
+    static func isSmall(_ size: CGSize) -> Bool { size.width < 40 || size.height < 44 }
+
+    private var isNarrow: Bool { size.width < 34 }
+    /// How far legends stacked in two lines shrink to fit the key's height.
+    private var scale: Double { min(1, max(0.6, size.height / 50)) }
+
     var body: some View {
+        legend
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+
+    @ViewBuilder
+    private var legend: some View {
         switch Self.legend(for: key) {
         case .letter(let text):
             Text(text).font(.system(size: 16, weight: .regular))
                 .overlay(alignment: .bottom) {
                     if text == "F" || text == "J" {
-                        Capsule().fill(.secondary).frame(width: 7, height: 1.5).offset(y: 5)
+                        Capsule().fill(.secondary).frame(width: 7, height: 1.5).offset(y: size.height < 44 ? 2 : 5)
                     }
                 }
         case .stacked(let top, let bottom):
-            VStack(spacing: 3) {
-                Text(top).font(.system(size: 12))
-                Text(bottom).font(.system(size: bottom.first?.isNumber == true ? 17 : 13))
-            }
+            stack(top, bottom)
         case .quad(let topLeft, let topRight, let bottomLeft, let bottomRight):
-            // Two even columns, the Chinese mark on the left and the ASCII one on the right; a row
-            // with only one centres it.
-            VStack(spacing: 4) {
-                Self.pair(topLeft, topRight)
-                Self.pair(bottomLeft, bottomRight)
+            if isNarrow {
+                stack(topRight.isEmpty ? topLeft : topRight, bottomRight.isEmpty ? bottomLeft : bottomRight)
+            } else {
+                // Two even columns, the Chinese mark on the left and the ASCII one on the right; a row
+                // with only one centres it.
+                VStack(spacing: 4 * scale) {
+                    Self.pair(topLeft, topRight)
+                    Self.pair(bottomLeft, bottomRight)
+                }
+                .font(.system(size: 12.5 * scale))
             }
-            .font(.system(size: 12.5))
         case .split(let left, let right, let bottom):
-            // Two marks over the digit, in columns either side of it.
-            VStack(spacing: 3) {
-                Self.pair(left, right).font(.system(size: 12))
-                Text(bottom).font(.system(size: 16))
+            if isNarrow {
+                stack(right, bottom)
+            } else {
+                // Two marks over the digit, in columns either side of it.
+                VStack(spacing: 3 * scale) {
+                    Self.pair(left, right).font(.system(size: 12 * scale))
+                    Text(bottom).font(.system(size: 16 * scale))
+                }
             }
         case .corner(let text, let alignment, let symbol):
+            let size = symbol ? 11.0 : 10
             Group {
-                if symbol { Image(systemName: text).font(.system(size: 11)) } else { Text(text).font(.system(size: 10)) }
+                if symbol { Image(systemName: text).font(.system(size: size)) } else { Text(text).font(.system(size: size)) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         case .capsLock:
@@ -215,34 +252,55 @@ private struct MagicKeyLegend: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         case .function:
-            ZStack {
+            if isNarrow {
                 Text("fn").font(.system(size: 10))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                Image(systemName: "globe").font(.system(size: 11))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            } else {
+                // Opposite corners: the one between them can be the screen's, which takes the key's.
+                ZStack {
+                    // In the place of the other modifiers' symbols, and as big as they look.
+                    Text("⌘").font(.system(size: 11)).hidden()
+                        .overlay { Image(systemName: "globe").font(.system(size: 8.5)) }
+                        .padding(.leading, isCut ? 4 : 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    Text("fn").font(.system(size: 10))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
             }
         case .modifier(let symbol, let word, let symbolAlignment):
-            // Left of the space bar both sit on the left, right of it both on the right.
-            ZStack {
-                Text(symbol).font(.system(size: 11))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: symbolAlignment)
-                Text(word).font(.system(size: 10))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: symbolAlignment == .topLeading ? .bottomLeading : .bottomTrailing)
+            // The longest name would be smaller than the others on a key as narrow as this.
+            if size.width < 40 {
+                Text(symbol).font(.system(size: 13))
+            } else {
+                // Left of the space bar both sit on the left, right of it both on the right.
+                ZStack {
+                    Text(symbol).font(.system(size: 11))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: symbolAlignment)
+                    Text(word).font(.system(size: 10))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: symbolAlignment == .topLeading ? .bottomLeading : .bottomTrailing)
+                }
             }
         case .functionKey(let symbol, let name):
             // As on the Magic Keyboard: the symbol a little above the middle, the name well below it.
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                Image(systemName: symbol).font(.system(size: 13)).frame(height: 15)
-                Spacer(minLength: 4).frame(maxHeight: 9)
-                Text(name).font(.system(size: 8.5))
+                Image(systemName: symbol).font(.system(size: 13 * scale)).frame(height: 15 * scale)
+                Spacer(minLength: 1).frame(maxHeight: 9)
+                Text(name).font(.system(size: isNarrow ? 7.5 : 8.5))
                 Spacer(minLength: 0)
             }
-            .offset(y: 1)
+            .offset(y: size.height < 44 ? 0 : 1)
         case .arrow(let symbol):
             Image(systemName: symbol).font(.system(size: 7))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         case .blank:
             Color.clear
+        }
+    }
+
+    private func stack(_ top: String, _ bottom: String) -> some View {
+        VStack(spacing: 3 * scale) {
+            Text(top).font(.system(size: 12 * scale))
+            Text(bottom).font(.system(size: (bottom.first?.isNumber == true ? 17 : 13) * scale))
         }
     }
 

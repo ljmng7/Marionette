@@ -163,6 +163,12 @@ public final class SessionModel: Identifiable {
     @ObservationIgnored private var deckTrackpad = TrackpadInterpreter(zoomAnchor: .pointer)
     /// Which of the deck's touches type and which are the trackpad's while the Mac keyboard is up.
     @ObservationIgnored private var deckTouches = DeckTouchRecognizer()
+    /// The bottom of the deck's surface, while the system keyboard is under it.
+    @ObservationIgnored private var deckKeyboardEdge: Double?
+    @ObservationIgnored private var keyboardReturnTask: Task<Void, Never>?
+    /// How long after the last finger lifts the system keyboard comes back: time to tap where the
+    /// pointer was taken, or to go on with another stroke.
+    static let keyboardReturnDelay = Duration.milliseconds(800)
     @ObservationIgnored private var heldButtons: PointerButtons = []
     /// The input settings read when the session opened (scroll direction, pointer speed).
     @ObservationIgnored private let inputPreferences: SessionPreferences
@@ -257,6 +263,7 @@ public final class SessionModel: Identifiable {
         isAudioMuted = dependencies.mutesAudio || preferences.isAudioMuted
         isHDREnabled = preferences.isHDREnabled
         uiState = SessionUIState(preferences: preferences)
+        uiState.uprightKeyboardHeight = dependencies.defaults.object(forKey: Self.uprightKeyboardHeightKey) as? Double
         // The keyboard and the input deck push a fitted desktop up and make it smaller, rather than
         // cover its lower part.
         uiState.viewport.fitsClearOfObstructions = true
@@ -1066,10 +1073,15 @@ public final class SessionModel: Identifiable {
         // Both input modes show the picture the same way, filling the screen; only something over
         // its lower part (a keyboard, the deck) takes it to the top.
         let atTop = uiState.bottomObstruction > 0 || uiState.isDeckUpright
-        let margin: Double? = atTop ? stageTopClearance : nil
+        let margin: Double? = atTop ? topClearance : nil
         guard uiState.viewport.topMargin != margin else { return }
         uiState.viewport.topMargin = margin
         pushGeometry()
+    }
+
+    /// The deck over the stage has the whole screen, bars included, and the picture goes to its top.
+    private var topClearance: Double {
+        deckOverlap > 0 && deckOverlap >= keyboardOverlap ? 0 : stageTopClearance
     }
 
     public func toggleInputMode() {
@@ -1093,11 +1105,38 @@ public final class SessionModel: Identifiable {
         savePreferences(dockedInputPanel: uiState.isDeckDocked ? panel : nil)
     }
 
+    /// Where the Mac keyboard goes while it is over the remote display. Kept for the next session.
+    public func setKeyboardPlacement(_ placement: KeyboardPlacement) {
+        guard placement != uiState.keyboardPlacement else { return }
+        cancelGestures()
+        uiState.keyboardPlacement = placement
+        savePreferences()
+    }
+
+    /// The Mac keyboard at one of its places over the remote display: one choice in the keyboard control's menu.
+    public func showMacKeyboard(at placement: KeyboardPlacement) {
+        setKeyboardPlacement(placement)
+        setInputPanel(.deckKeyboard)
+    }
+
+    /// Which keyboard is up while the device is held upright. Kept for the next session.
+    public func setUprightKeyboard(_ keyboard: InputPanel) {
+        guard InputPanel.keyboards.contains(keyboard), keyboard != uiState.uprightKeyboard else { return }
+        cancelGestures()
+        uiState.chosenUprightKeyboard = keyboard
+        savePreferences()
+    }
+
     /// The keyboard control was pressed: it shows the last panel shown (or the one chosen in
     /// Settings) and hides it again. Folded like a laptop, where the lower pane is always in use, it
     /// switches between the trackpad and the Mac keyboard. Its menu chooses any of them.
     public func toggleInputPanel() {
-        setInputPanel(inputPanelAfterToggle)
+        // Upright a keyboard is always up: the control goes between the two.
+        if uiState.isDeckUpright {
+            setUprightKeyboard(uiState.uprightKeepsSystemKeyboard ? .deckKeyboard : .systemKeyboard)
+        } else {
+            setInputPanel(inputPanelAfterToggle)
+        }
     }
 
     /// What ``toggleInputPanel()`` would show: the menu bar puts the keyboard control's shortcut
@@ -1218,6 +1257,16 @@ public final class SessionModel: Identifiable {
         updateObstruction()
     }
 
+    private static let uprightKeyboardHeightKey = "session.uprightKeyboardHeight"
+
+    /// The system keyboard has come to rest with its bar this far above the bottom of the window. Kept
+    /// for the next session, whose deck then fits it from the start.
+    public func setUprightKeyboardHeight(_ height: Double) {
+        guard uiState.isDeckUpright, uiState.isKeyboardRequested, height > 0, height != uiState.uprightKeyboardHeight else { return }
+        uiState.uprightKeyboardHeight = height
+        dependencies.defaults.set(height, forKey: Self.uprightKeyboardHeightKey)
+    }
+
     /// How far the opened input deck reaches up into the stage view (zero when docked beside it).
     public func setDeckOverlap(_ height: Double) {
         // A deck with a pane of its own covers nothing; a report from the overlaid deck it was a
@@ -1236,7 +1285,7 @@ public final class SessionModel: Identifiable {
         if bottom > 0 {
             // The desktop made smaller to fit above the keyboard keeps clear of the bars above it,
             // so its menu bar shows. The control strip standing on the keyboard floats over it.
-            insets.top = stageTopClearance
+            insets.top = topClearance
         }
         guard insets != uiState.viewport.obstructionInsets else { return }
         uiState.viewport.obstructionInsets = insets
@@ -1652,9 +1701,34 @@ public final class SessionModel: Identifiable {
         if surface == .deck {
             let effects = deckTouches.admit(samples, tapSlop: inputPreferences.gestureConfiguration.tapSlop, hitTested: hitTested)
             apply(effects)
+            makeRoomForDeckTouches()
             return
         }
         runTouches(samples, on: surface)
+    }
+
+    /// The trackpad cannot grow over the system keyboard as it does over the Mac keyboard's keys, so
+    /// the keyboard goes while a finger needs the room.
+    private func makeRoomForDeckTouches() {
+        if let edge = deckKeyboardEdge, !uiState.isSystemKeyboardAside, deckTouches.reaches(bottomEdge: edge) {
+            uiState.isSystemKeyboardAside = true
+        }
+        guard uiState.isSystemKeyboardAside else { return }
+        keyboardReturnTask?.cancel()
+        keyboardReturnTask = nil
+        guard !deckTouches.isTracking else { return }
+        let clock = dependencies.clock
+        keyboardReturnTask = Task { [weak self] in
+            try? await clock.sleep(for: Self.keyboardReturnDelay)
+            guard let self, !Task.isCancelled else { return }
+            self.returnSystemKeyboard()
+        }
+    }
+
+    private func returnSystemKeyboard() {
+        keyboardReturnTask?.cancel()
+        keyboardReturnTask = nil
+        if uiState.isSystemKeyboardAside { uiState.isSystemKeyboardAside = false }
     }
 
     /// Carries out what the deck's touches came to: keys for the remote machine, touches for the
@@ -1686,8 +1760,12 @@ public final class SessionModel: Identifiable {
     /// The deck says so with every touch it asks about or hands over, not when it is laid out.
     /// Folding the device replaces one deck with another, the one going away may be the last to be
     /// laid out, and for a moment the deck can show keys before ``SessionUIState/deckSurface`` does.
-    public func setDeckLayout(_ layout: DeckLayout, showsKeys: Bool) {
+    ///
+    /// - Parameter height: Where the trackpad ends, the system keyboard's top being right below it.
+    public func setDeckLayout(_ layout: DeckLayout, showsKeys: Bool, height: Double? = nil) {
+        deckKeyboardEdge = uiState.isDeckUpright && uiState.isKeyboardRequested ? height : nil
         deckTouches.regions = layout.trackpadRegions
+        deckTouches.picture = layout.picture
         deckTouches.keys = layout.keys
         deckTouches.keyFrames = layout.keyFrames
         deckTouches.keyUnit = layout.keyUnit
@@ -1704,6 +1782,7 @@ public final class SessionModel: Identifiable {
     /// Abandons gestures in progress, releasing any button they hold.
     public func cancelGestures() {
         fileDrags.inputWillBeReleased(everything: false)
+        returnSystemKeyboard()
         let keyUps = deckTouches.reset()
         for case .keyUp(let key) in keyUps { releaseMacKey(key.key) }
         if uiState.deckTrackpadGrowth != 0 { uiState.deckTrackpadGrowth = 0 }
@@ -2325,6 +2404,8 @@ public final class SessionModel: Identifiable {
         // Docking folds the strip away by itself; what is kept is what the user chose.
         preferences.areControlsCollapsed = controlsCollapsedBeforeDocking ?? uiState.areControlsCollapsed
         preferences.accessoryPage = uiState.accessoryPage
+        preferences.keyboardPlacement = uiState.keyboardPlacement
+        preferences.uprightKeyboard = uiState.chosenUprightKeyboard
         if uiState.zoomMode != .free { preferences.zoomMode = uiState.zoomMode }
         preferences.isAudioMuted = isAudioMuted
         preferences.isHDREnabled = isHDREnabled

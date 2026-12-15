@@ -2852,6 +2852,16 @@
         }
       }
     },
+    "Switches between the system keyboard and the Mac keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在系统键盘和 Mac 键盘之间切换"
+          }
+        }
+      }
+    },
     "Switches between touching the screen directly and using it as a trackpad" : {
       "localizations" : {
         "zh-Hans" : {

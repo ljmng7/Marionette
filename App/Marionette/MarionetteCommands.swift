@@ -77,6 +77,41 @@ struct MarionetteCommands: Commands {
     private var library: LibraryActions? { targets.library }
     private var session: SessionModel? { targets.session }
 
+    /// The keyboard control's choices, which depend on how the device is held.
+    @ViewBuilder
+    private var inputChoices: some View {
+        if let session {
+            let ui = session.uiState
+            if ui.isDeckUpright {
+                ForEach(InputPanel.keyboards.reversed(), id: \.self) { keyboard in
+                    inputChoice(keyboard.title, isOn: ui.uprightKeyboard == keyboard, isNext: ui.uprightKeyboard != keyboard) { session.setUprightKeyboard(keyboard) }
+                }
+            } else if ui.isDeckDocked {
+                ForEach(InputPanel.allCases.filter(\.isAvailableDocked), id: \.self) { panel in
+                    inputChoice(panel.title, isOn: ui.inputPanel == panel, isNext: session.inputPanelAfterToggle == panel) { session.setInputPanel(panel) }
+                }
+            } else {
+                ForEach(KeyboardPlacement.allCases, id: \.self) { placement in
+                    inputChoice(
+                        placement.keyboardTitle,
+                        isOn: ui.inputPanel == .deckKeyboard && ui.keyboardPlacement == placement,
+                        isNext: session.inputPanelAfterToggle == .deckKeyboard && ui.keyboardPlacement == placement
+                    ) { session.showMacKeyboard(at: placement) }
+                }
+                ForEach([InputPanel.systemKeyboard, .hidden], id: \.self) { panel in
+                    if panel == .hidden { Divider() }
+                    inputChoice(panel.title, isOn: ui.inputPanel == panel, isNext: session.inputPanelAfterToggle == panel) { session.setInputPanel(panel) }
+                }
+            }
+        }
+    }
+
+    /// - Parameter isNext: The switching shortcut would make this choice, and is listed beside it.
+    private func inputChoice(_ title: String, isOn: Bool, isNext: Bool, select: @escaping () -> Void) -> some View {
+        Toggle(title, isOn: Binding(get: { isOn }, set: { if $0 { select() } }))
+            .keyboardShortcut(isNext ? KeyboardShortcut(KeyEquivalent(AppShortcut.inputPanel), modifiers: AppShortcut.modifiers) : nil)
+    }
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Computer…") { library?.newComputer() }
@@ -113,12 +148,7 @@ struct MarionetteCommands: Commands {
             }
             .disabled(session?.externalDisplayMode == .externalOnly)
             Menu("On-Screen Input") {
-                ForEach(InputPanel.allCases, id: \.self) { panel in
-                    if panel == .hidden { Divider() }
-                    Toggle(panel.title, isOn: Binding(get: { session?.uiState.inputPanel == panel }, set: { if $0 { session?.setInputPanel(panel) } }))
-                        .keyboardShortcut(session?.inputPanelAfterToggle == panel ? KeyboardShortcut(KeyEquivalent(AppShortcut.inputPanel), modifiers: AppShortcut.modifiers) : nil)
-                        .disabled(session?.uiState.isDeckDocked == true && !panel.isAvailableDocked)
-                }
+                inputChoices
             }
             Menu("Paste") {
                 Button("From Clipboard") { session?.pasteDeviceClipboard() }

@@ -51,7 +51,7 @@ struct KeyboardAccessoryBar: View {
                 .accessibilityIdentifier("accessory-dismiss")
             }
         }
-        .padding(6)
+        .padding(KeyboardAccessoryView.margin)
         .frame(height: KeyboardAccessoryView.height)
         // Fixed height, like the keyboard under it: keys stop growing at the largest
         // non-accessibility size.
@@ -107,6 +107,8 @@ final class KeyboardAccessoryView: UIView {
     }
 
     static let height: CGFloat = 56
+    /// The room around its keys.
+    static let margin: CGFloat = 6
 
     override var intrinsicContentSize: CGSize {
         CGSize(width: UIView.noIntrinsicMetric, height: Self.height)

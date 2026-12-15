@@ -41,6 +41,12 @@ struct RemoteDisplayStage: View {
         return insets
     }
 
+    private func housing(_ insets: EdgeInsets) -> ViewInsets {
+        let isLeft = housingEdge == (layoutDirection == .leftToRight ? .leading : .trailing)
+        let depth = housingEdge == .leading ? insets.leading : housingEdge == .trailing ? insets.trailing : 0
+        return isLeft ? ViewInsets(left: depth) : ViewInsets(right: depth)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let insets = stageInsets(proxy)
@@ -69,6 +75,8 @@ struct RemoteDisplayStage: View {
                 )
                 // In the picture's coordinates, like the two above, so the remote pointer can reach it.
                 RemoteDragWell(session: session, surface: .device)
+                // In a pane of its own the deck is beside the stage instead (``InputDeck``).
+                if !isDocked { StageDeck(session: session, housing: housing(insets)) }
             }
             .ignoresSafeArea(ignoredRegions, edges: ignoredEdges)
             // Out of full screen the picture keeps running under the bars, as in full screen; a
@@ -95,14 +103,12 @@ struct RemoteDisplayStage: View {
                             barEdge: edge
                         )
                     } else if !session.uiState.isDeckUpright {
-                        // Upright, the strip is at the top of the deck's trackpad instead, clear of the
-                        // picture's Dock.
                         ControlStrip(
                             session: session,
                             stageHeight: metrics.size.height,
                             topInset: insets.top,
                             leadingInset: insets.leading,
-                            housingInset: housingEdge == .trailing ? insets.trailing : 0
+                            trailingInset: insets.trailing
                         )
                     }
                 }
@@ -256,6 +262,11 @@ struct StagePaneProbe: ViewModifier {
                 Color.clear
                     .onChange(of: metrics, initial: true) { _, new in
                         session.stageLayoutChanged(size: new.size, safeArea: new.insets, deviceScale: new.scale)
+                    }
+                    // Known before the stage is there, or its first frame would be the one for a device on
+                    // its side.
+                    .onChange(of: FoldContext.uprightPane(in: proxy, docksUpright: session.externalDisplayMode != .externalOnly, override: launchOptions.foldOverride), initial: true) { _, pane in
+                        session.setUprightPane(pane.map { ViewSize(width: $0.width, height: $0.height) })
                     }
             }
             .ignoresSafeArea(.keyboard)

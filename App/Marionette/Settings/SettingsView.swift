@@ -24,7 +24,7 @@ struct SettingsView: View {
             List {
                 Section {
                     Picker("Default Input", selection: $preferences.defaultInputPanel) {
-                        ForEach(InputPanel.shown, id: \.self) { panel in
+                        ForEach(InputPanel.keyboards, id: \.self) { panel in
                             Text(panel.title).tag(panel)
                         }
                     }

@@ -10,24 +10,23 @@ import MarionetteKit
 /// The session's controls: Liquid Glass floating over the remote display, always above the keyboard
 /// or the deck.
 ///
-/// Three buttons stay in a column in the bottom right corner: the fold button, and below it, in a
-/// capsule of their own, the touch mode and the keyboard. The fold button opens the rest of the
-/// controls as a row to its left, so the three never move. Where a keyboard or the deck leaves no
-/// height for the column, the capsule goes beside the fold button instead. ``TransferIndicator``
-/// joins the row while files move.
+/// Three buttons stay in a column halfway down the right edge, by the thumb: the fold button, and
+/// below it, in a capsule of their own, the touch mode and the keyboard. The fold button opens the
+/// rest of the controls as a row to its left, so the three never move. Over a keyboard or the deck the
+/// column is centred in the height left. Over the Mac keyboard on an iPhone's side it closes up to fit
+/// there, out of the trackpad's way; where even that is too tall, the capsule goes beside the fold
+/// button. ``TransferIndicator`` joins the row while files move.
 ///
-/// On the upright deck's trackpad there is nothing to switch, so only the fold button and its row are
-/// there.
+/// Upright the two that are left are a row in the top right corner of the deck's trackpad, off the
+/// picture: there is no touch mode, since the picture is touched there and the trackpad is the mouse.
 struct ControlStrip: View {
     let session: SessionModel
     /// The whole stage's height, and how much of its top the status bar and camera housing take.
     var stageHeight: CGFloat = 0
     var topInset: CGFloat = 0
     var leadingInset: CGFloat = 0
-    /// The camera housing's reserve, when it is on the strip's side of the screen. The system
-    /// reserves the same on the side without it, and at the home indicator, where the strip needs none.
-    var housingInset: CGFloat = 0
-    /// On the upright deck's trackpad: a row in its top right corner.
+    var trailingInset: CGFloat = 0
+    /// On the upright deck's trackpad.
     var isDeckRow = false
 
     @Namespace private var glass
@@ -36,9 +35,14 @@ struct ControlStrip: View {
     @Environment(\.foldContext) private var fold
 
     private static let margin: CGFloat = 10
+    /// From the edges of the upright deck's trackpad.
+    private static let deckInset: CGFloat = 8
     private static let spacing: CGFloat = 10
     /// The fold button, the gap and the two buttons' capsule.
     private static let columnHeight: CGFloat = 44 + spacing + 102
+    /// The column closed up, without the gaps: three buttons and the divide between the last two.
+    private static let closedColumnHeight: CGFloat = 44 + 90
+    private static let closedSpacing: ClosedRange<CGFloat> = 4...spacing
 
     /// Held like a book, the fold runs down the screen: the strip keeps to the half after it rather
     /// than sit across it.
@@ -47,26 +51,51 @@ struct ControlStrip: View {
         return division.maxX + 8
     }
 
+    /// The deck has only trackpad on the strip's side: the strip stays where it is, over that.
+    private var clearsNothing: Bool {
+        switch session.shownDeckSurface {
+        case .trackpad: true
+        case .keyboard: session.uiState.keyboardPlacement == .left
+        case nil: false
+        }
+    }
+
     var body: some View {
         let ui = session.uiState
         let collapsed = ui.areControlsCollapsed
-        let bottom = max(ui.bottomObstruction + 8, Self.margin)
-        let isColumn = !isDeckRow && stageHeight - max(topInset, Self.margin) - bottom >= Self.columnHeight
+        let obstruction = clearsNothing ? 0 : ui.bottomObstruction
+        let bottom = max(obstruction + 8, Self.margin)
+        let hasRoom = !isDeckRow && stageHeight - max(topInset, Self.margin) - bottom >= Self.columnHeight
+        // What is over and under the closed column is as much as the gap in it.
+        let gap = (stageHeight - topInset - obstruction - Self.closedColumnHeight) / 3
+        let isClosed = !hasRoom && !isDeckRow && gap >= Self.closedSpacing.lowerBound
+        let isColumn = hasRoom || isClosed
+        let spacing = isClosed ? min(gap, Self.closedSpacing.upperBound) : Self.spacing
         let layout = isColumn
-            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Self.spacing))
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: spacing))
             : AnyLayout(HStackLayout(spacing: Self.spacing))
-        GlassEffectContainer(spacing: Self.spacing) {
-            layout {
+        let top = obstruction > 0 ? max(topInset, Self.margin) : Self.margin
+        layout {
+            // Glass in one container flows together: the capsule stays out of this one, so that the
+            // controls come out of the fold button alone.
+            GlassEffectContainer(spacing: Self.spacing) {
                 foldingRow(collapsed: collapsed)
-                if !isDeckRow { inputControls(vertical: isColumn) }
+                    // Without this the fold button's accessibility frame takes in the whole row.
+                    .accessibilityElement(children: .contain)
+            }
+            if isDeckRow {
+                inputPanelButton
+                    .glassEffect(.regular.interactive(), in: .circle)
+            } else {
+                inputControls(vertical: isColumn, isClosed: isClosed)
             }
         }
-        .padding(.leading, isDeckRow ? 8 : max(12 + leadingInset, foldClearance))
-        .padding(.trailing, isDeckRow ? 8 : max(housingInset, Self.margin))
-        .padding(.top, isDeckRow ? 8 : 0)
-        .padding(.bottom, isDeckRow ? 8 : bottom)
+        .padding(.leading, isDeckRow ? Self.deckInset : max(12 + leadingInset, foldClearance))
+        .padding(.trailing, isDeckRow ? Self.deckInset : max(trailingInset, Self.margin))
+        .padding(.top, isDeckRow ? Self.deckInset : isClosed ? topInset : top)
+        .padding(.bottom, isDeckRow ? Self.deckInset : isClosed ? obstruction : bottom)
         // The whole stage, so that the caller's `ignoresSafeArea` measures from the screen's edge.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isDeckRow ? .topTrailing : .bottomTrailing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isDeckRow ? .topTrailing : isColumn ? .trailing : .bottomTrailing)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: collapsed)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: isColumn)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: session.transfers.hasActivity)
@@ -96,15 +125,14 @@ struct ControlStrip: View {
     }
 
     /// Touch mode and keyboard, always at hand.
-    private func inputControls(vertical: Bool) -> some View {
+    private func inputControls(vertical: Bool, isClosed: Bool) -> some View {
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         return layout {
             inputModeButton
             inputPanelButton
         }
-        .padding(vertical ? .vertical : .horizontal, 6)
-        .glassEffect(.regular, in: .capsule)
-        .glassEffectID("input", in: glass)
+        .padding(vertical ? .vertical : .horizontal, isClosed ? 0 : 6)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("input-controls")
     }
@@ -164,7 +192,7 @@ struct ControlStrip: View {
 
     private var inputModeButton: some View {
         let mode = session.uiState.inputMode
-        return item("Touch Mode", systemImage: mode == .touch ? "hand.tap" : "cursorarrow.motionlines") {
+        return item("Touch Mode", systemImage: mode == .touch ? "hand.point.up.left.fill" : "cursorarrow") {
             session.toggleInputMode()
         }
         .accessibilityValue(mode == .touch ? "Direct Input" : "Trackpad")
@@ -174,32 +202,59 @@ struct ControlStrip: View {
         .disabled(session.externalDisplayMode == .externalOnly)
     }
 
-    /// A press shows or hides the on-screen input (the last shown, or the Settings default); a long
-    /// press chooses one. Docked, a press switches between trackpad and Mac keyboard, and the other
-    /// options are disabled.
+    /// A press shows or hides the keyboard (the last shown, or the Settings default); a long press
+    /// chooses one. Docked, a press switches between trackpad and Mac keyboard, and the other options are
+    /// disabled. Upright a keyboard is always up, and a press switches between the two.
     private var inputPanelButton: some View {
         let ui = session.uiState
-        let panel = ui.inputPanel
+        let panel = ui.isDeckUpright ? ui.uprightKeyboard : ui.inputPanel
         // No Large Content Viewer here, unlike the other glyphs: it is shown by holding, and holding
         // this one opens its menu.
         // The glyph is the panel on screen, or the one a press brings up: never a "hide" glyph.
-        return Button { session.toggleInputPanel() } label: { glyph(Self.symbol(for: session.panelForKeyboardControl)) }
+        return Button {
+            session.toggleInputPanel()
+        } label: {
+            glyph(Self.symbol(for: ui.isDeckUpright ? panel : session.panelForKeyboardControl))
+        }
         .buttonStyle(.plain)
         .accessibilityLabel("On-Screen Input")
         .accessibilityValue(panel.title)
-        .accessibilityHint(ui.isDeckDocked
+        .accessibilityHint(ui.isDeckUpright
+            ? "Switches between the system keyboard and the Mac keyboard"
+            : ui.isDeckDocked
             ? "Switches the lower screen between the trackpad and the Mac keyboard"
             : "Shows or hides the on-screen input. Press and hold to choose input type")
         .accessibilityIdentifier("input-panel")
-        .contextMenu {
+        .contextMenu { inputPanelMenu }
+        .disabled(!session.acceptsInput)
+    }
+
+    @ViewBuilder
+    private var inputPanelMenu: some View {
+        let ui = session.uiState
+        if ui.isDeckUpright {
+            ForEach(InputPanel.keyboards.reversed(), id: \.self) { option in
+                choice(option.title, symbol: Self.symbol(for: option), isOn: ui.uprightKeyboard == option) { session.setUprightKeyboard(option) }
+            }
+        } else if ui.isDeckDocked {
             ForEach(InputPanel.allCases, id: \.self) { option in
-                Toggle(isOn: Binding(get: { session.uiState.inputPanel == option }, set: { if $0 { session.setInputPanel(option) } })) {
-                    Label(option.title, systemImage: Self.symbol(for: option))
+                choice(option.title, symbol: Self.symbol(for: option), isOn: ui.inputPanel == option) { session.setInputPanel(option) }
+                    .disabled(!option.isAvailableDocked)
+            }
+        } else {
+            ForEach(KeyboardPlacement.allCases, id: \.self) { placement in
+                choice(placement.keyboardTitle, symbol: Self.symbol(for: placement), isOn: ui.inputPanel == .deckKeyboard && ui.keyboardPlacement == placement) {
+                    session.showMacKeyboard(at: placement)
                 }
-                .disabled(session.uiState.isDeckDocked && !option.isAvailableDocked)
+            }
+            ForEach([InputPanel.systemKeyboard, .hidden], id: \.self) { option in
+                choice(option.title, symbol: Self.symbol(for: option), isOn: ui.inputPanel == option) { session.setInputPanel(option) }
             }
         }
-        .disabled(!session.acceptsInput)
+    }
+
+    private func choice(_ title: String, symbol: String, isOn: Bool, select: @escaping () -> Void) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { if $0 { select() } })) { Label(title, systemImage: symbol) }
     }
 
     /// The glyph for a panel, here and on the deck's own button.
@@ -209,6 +264,14 @@ struct ControlStrip: View {
         case .deckKeyboard: "command.square"
         case .systemKeyboard: "keyboard"
         case .hidden: "keyboard.chevron.compact.down"
+        }
+    }
+
+    private static func symbol(for placement: KeyboardPlacement) -> String {
+        switch placement {
+        case .left: "rectangle.inset.bottomleft.filled"
+        case .full: "rectangle.bottomthird.inset.filled"
+        case .right: "rectangle.inset.bottomright.filled"
         }
     }
 

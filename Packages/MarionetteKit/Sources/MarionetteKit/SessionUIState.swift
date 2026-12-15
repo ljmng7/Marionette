@@ -38,8 +38,9 @@ public enum InputPanel: String, Sendable, Hashable, Codable, CaseIterable {
         }
     }
 
-    /// The three the keyboard control can show; ``hidden`` is its other state.
-    public static let shown: [InputPanel] = [.trackpad, .deckKeyboard, .systemKeyboard]
+    /// The keyboards the keyboard control can show; ``hidden`` is its other state. The trackpad is not
+    /// chosen by itself: it comes with the Mac keyboard, and folded like a laptop, in place of it.
+    public static let keyboards: [InputPanel] = [.deckKeyboard, .systemKeyboard]
 
     public var title: String {
         switch self {
@@ -57,6 +58,23 @@ public enum DeckSurface: Sendable, Hashable {
     case trackpad
     /// The Mac keyboard, with a trackpad in whatever room the keys leave beside them.
     case keyboard
+}
+
+/// Where the Mac keyboard sits over the remote display: at one side of the bottom edge, with a trackpad
+/// beside it, or all along it.
+public enum KeyboardPlacement: String, Sendable, Hashable, Codable, CaseIterable {
+    case left
+    case right
+    case full
+
+    /// Names the keyboard with its place, as a choice of its own.
+    public var keyboardTitle: String {
+        switch self {
+        case .left: String(localized: "Mac Keyboard (Left)", bundle: #bundle)
+        case .right: String(localized: "Mac Keyboard (Right)", bundle: #bundle)
+        case .full: String(localized: "Mac Keyboard (Full Width)", bundle: #bundle)
+        }
+    }
 }
 
 /// Which keys the bar above the system keyboard is showing.
@@ -161,6 +179,12 @@ public struct SessionPreferences: Sendable, Hashable {
     /// fn, Caps Lock and F keys straight through instead of simulating them locally.
     public var usesMacHelper = false
 
+    /// Where the Mac keyboard goes while it is over the remote display.
+    public var keyboardPlacement: KeyboardPlacement = .full
+    /// The keyboard chosen for the device held upright, the Mac's or the system's. `nil` until one is:
+    /// an iPad then has the Mac's and an iPhone the system's.
+    public var uprightKeyboard: InputPanel?
+
     public static let pointerSpeedRange: ClosedRange<Double> = 0.5...2.0
 
     public init() {}
@@ -180,11 +204,13 @@ public struct SessionPreferences: Sendable, Hashable {
     private static let hdrKey = "session.hdr"
     private static let secondaryDisplayEdgeKey = "input.secondaryDisplayEdge"
     private static let usesMacHelperKey = "input.usesMacHelper"
+    private static let keyboardPlacementKey = "session.keyboardPlacement"
+    private static let uprightKeyboardKey = "session.uprightKeyboard"
 
     public init(defaults: UserDefaults) {
         if let raw = defaults.string(forKey: Self.inputModeKey), let mode = InputMode(rawValue: raw) { inputMode = mode }
-        if let raw = defaults.string(forKey: Self.inputPanelKey), let panel = InputPanel(rawValue: raw) { inputPanel = panel }
-        if let raw = defaults.string(forKey: Self.defaultInputPanelKey), let panel = InputPanel(rawValue: raw), panel != .hidden {
+        if let raw = defaults.string(forKey: Self.inputPanelKey), let panel = InputPanel(rawValue: raw), panel != .trackpad { inputPanel = panel }
+        if let raw = defaults.string(forKey: Self.defaultInputPanelKey), let panel = InputPanel(rawValue: raw), InputPanel.keyboards.contains(panel) {
             defaultInputPanel = panel
         }
         if let raw = defaults.string(forKey: Self.dockedInputPanelKey), let panel = InputPanel(rawValue: raw), panel.isAvailableDocked {
@@ -207,6 +233,10 @@ public struct SessionPreferences: Sendable, Hashable {
         if defaults.object(forKey: Self.hdrKey) != nil { isHDREnabled = defaults.bool(forKey: Self.hdrKey) }
         if let raw = defaults.string(forKey: Self.secondaryDisplayEdgeKey), let edge = DisplayEdge(rawValue: raw) { secondaryDisplayEdge = edge }
         usesMacHelper = defaults.bool(forKey: Self.usesMacHelperKey)
+        if let raw = defaults.string(forKey: Self.keyboardPlacementKey), let placement = KeyboardPlacement(rawValue: raw) { keyboardPlacement = placement }
+        if let raw = defaults.string(forKey: Self.uprightKeyboardKey), let panel = InputPanel(rawValue: raw), InputPanel.keyboards.contains(panel) {
+            uprightKeyboard = panel
+        }
     }
 
     public func save(to defaults: UserDefaults) {
@@ -229,6 +259,8 @@ public struct SessionPreferences: Sendable, Hashable {
         defaults.set(isHDREnabled, forKey: Self.hdrKey)
         defaults.set(secondaryDisplayEdge.rawValue, forKey: Self.secondaryDisplayEdgeKey)
         defaults.set(usesMacHelper, forKey: Self.usesMacHelperKey)
+        defaults.set(keyboardPlacement.rawValue, forKey: Self.keyboardPlacementKey)
+        defaults.set(uprightKeyboard?.rawValue, forKey: Self.uprightKeyboardKey)
     }
 
     public var gestureConfiguration: GestureConfiguration {
@@ -271,9 +303,24 @@ public final class SessionUIState {
     /// Caps lock on the on-screen Mac keyboard: held down, its 中/英 key turns it on or off, and
     /// letters typed on that keyboard come out in capitals.
     public internal(set) var isMacKeyboardCapsLockOn = false
+    /// The device is a phone: upright, the system keyboard is what it has until the user chooses.
+    /// Reported by the view layer.
+    public var isPhone = false
+    public internal(set) var chosenUprightKeyboard: InputPanel?
+    /// The keyboard the device has upright, always up, under a trackpad.
+    public var uprightKeyboard: InputPanel { chosenUprightKeyboard ?? (isPhone ? .systemKeyboard : .deckKeyboard) }
     /// Upright, the system keyboard stays up under a trackpad, rather than the deck showing the Mac
-    /// keyboard: an iPhone is too narrow for the Mac's keys.
-    public var uprightKeepsSystemKeyboard = false
+    /// keyboard.
+    public var uprightKeepsSystemKeyboard: Bool { uprightKeyboard == .systemKeyboard }
+    /// Upright, a finger slid from the trackpad down to the system keyboard, which made way for it: the
+    /// trackpad has its room until a moment after the last finger lifts.
+    public internal(set) var isSystemKeyboardAside = false
+    /// How far the system keyboard and its bar reach up from the bottom of the upright window, as they
+    /// last stood there. Both the trackpad above them and the Mac keyboard are laid out for it, so that
+    /// the one does not move as the keyboards change places.
+    public internal(set) var uprightKeyboardHeight: Double?
+    /// Where the Mac keyboard goes while it is over the remote display.
+    public internal(set) var keyboardPlacement: KeyboardPlacement
     /// How far the trackpad beside the Mac keyboard has grown over the keys, from 0 to 1: it rises
     /// as a finger on it nears the keys, is 1 from when the finger reaches them, and falls back to 0
     /// when the last finger lifts.
@@ -309,6 +356,8 @@ public final class SessionUIState {
         // Every session starts with the controls folded away.
         areControlsCollapsed = true
         accessoryPage = preferences.accessoryPage
+        keyboardPlacement = preferences.keyboardPlacement
+        chosenUprightKeyboard = preferences.uprightKeyboard
         viewport.setMode(preferences.zoomMode)
         zoomMode = viewport.mode
     }
@@ -329,7 +378,7 @@ public final class SessionUIState {
 
     /// Whether the system keyboard should be up. Never while the deck has a pane of its own.
     public var isKeyboardRequested: Bool {
-        if isDeckUpright { return uprightKeepsSystemKeyboard }
+        if isDeckUpright { return uprightKeepsSystemKeyboard && !isSystemKeyboardAside }
         return !isDeckDocked && inputPanel == .systemKeyboard
     }
 }

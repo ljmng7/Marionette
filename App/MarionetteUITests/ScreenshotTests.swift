@@ -184,15 +184,6 @@ final class ScreenshotTests: XCTestCase {
     }
 
     @MainActor
-    func testSessionWithInputDeck() {
-        capture("12-session-input-deck", autoConnect: true) { app in
-            waitForSession(app)
-            app.showInputPanel("Trackpad")
-            app.element("deck-trackpad").waitToExist()
-        }
-    }
-
-    @MainActor
     func testSessionWithDeckKeyboard() {
         capture("13-session-input-deck-keyboard", autoConnect: true) { app in
             waitForSession(app)
@@ -385,32 +376,30 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// The input deck with the Mac keyboard and with the trackpad alone, upright and on its side.
+    /// The input deck with the Mac keyboard, upright and on its side.
     @MainActor
     func testInputDeckInEachOrientation() {
         defer { XCUIDevice.shared.orientation = .portrait }
         for orientation in ["portrait", "landscape"] {
-            for (number, panel) in [(61, "Mac Keyboard"), (62, "Trackpad")] {
-                let name = "\(number)-input-deck-\(panel == "Trackpad" ? "trackpad" : "keyboard")-\(orientation)"
-                var turned = true
-                capture(name, autoConnect: true, settle: 1.5) { app in
-                    waitForSession(app)
-                    if orientation == "landscape" {
-                        let before = app.remoteDisplay.value as? String ?? ""
-                        XCUIDevice.shared.orientation = .landscapeLeft
-                        turned = false
-                        for _ in 0..<40 where !turned {
-                            turned = (app.remoteDisplay.value as? String ?? before) != before
-                            if !turned { Thread.sleep(forTimeInterval: 0.5) }
-                        }
+            let name = "61-input-deck-keyboard-\(orientation)"
+            var turned = true
+            capture(name, autoConnect: true, settle: 1.5) { app in
+                waitForSession(app)
+                if orientation == "landscape" {
+                    let before = app.remoteDisplay.value as? String ?? ""
+                    XCUIDevice.shared.orientation = .landscapeLeft
+                    turned = false
+                    for _ in 0..<40 where !turned {
+                        turned = (app.remoteDisplay.value as? String ?? before) != before
+                        if !turned { Thread.sleep(forTimeInterval: 0.5) }
                     }
-                    app.showInputPanel(panel)
-                    app.element(panel == "Trackpad" ? "deck-trackpad" : "mac-keyboard").waitToExist()
                 }
-                // A device that did not turn must not leave an upright picture under this name.
-                if !turned { try? FileManager.default.removeItem(at: outputDirectory.appending(path: "\(name)-\(appearance).png")) }
-                XCUIDevice.shared.orientation = .portrait
+                app.showInputPanel("Mac Keyboard")
+                app.element("mac-keyboard").waitToExist()
             }
+            // A device that did not turn must not leave an upright picture under this name.
+            if !turned { try? FileManager.default.removeItem(at: outputDirectory.appending(path: "\(name)-\(appearance).png")) }
+            XCUIDevice.shared.orientation = .portrait
         }
     }
 

@@ -31,6 +31,8 @@ import RemoteDesktopInteraction
 struct DeckTouchRecognizer: Sendable, Hashable {
     /// The parts of the surface that are trackpad while the keys are up.
     var regions: [ViewRect] = []
+    /// The remote picture under the deck, whose touches are its own whatever the deck shows.
+    var picture: ViewRect?
     /// Where the keys are, gaps between them included.
     var keys = ViewRect.zero
     var keyFrames: [DeckLayout.KeyFrame] = []
@@ -100,6 +102,11 @@ struct DeckTouchRecognizer: Sendable, Hashable {
 
     var isTracking: Bool { !fingers.isEmpty }
 
+    /// A trackpad finger has slid down to `edge`, where something under the deck stops the trackpad.
+    func reaches(bottomEdge edge: Double) -> Bool {
+        fingers.values.contains { $0.role == .trackpad && $0.hasTravelled && $0.last.y >= edge }
+    }
+
     /// When ``advance(to:)`` has a key to hold, if a finger stays where it is.
     var nextDeadline: Double? {
         fingers.values.compactMap { finger -> Double? in
@@ -112,6 +119,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
     /// it reads too so that a stroke begun on the keys can become the trackpad's.
     mutating func claims(_ point: ViewPoint) -> Bool {
         claimedWhileGrown = hasGrown
+        guard picture?.contains(point) != true else { return false }
         return isTrackpad(point) || (acceptsKeys && keys.contains(point))
     }
 
