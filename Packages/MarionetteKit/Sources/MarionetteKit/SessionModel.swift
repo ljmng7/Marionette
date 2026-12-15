@@ -2093,6 +2093,16 @@ public final class SessionModel: Identifiable {
         send(events.map(InputEvent.key))
     }
 
+    /// A modifier on the bar above the system keyboard: a tap holds it down for the next key or
+    /// click, and a tap while it is held lets it go.
+    public func toggleModifier(_ modifier: ModifierLatch.Modifier) {
+        guard acceptsInput else { return }
+        var latch = uiState.modifiers
+        let events = latch.setState(latch.state(of: modifier) == .off ? .oneShot : .off, for: modifier)
+        uiState.modifiers = latch
+        send(events.map(InputEvent.key))
+    }
+
     private func consumeOneShotModifiers() {
         guard uiState.modifiers.hasOneShots else { return }
         var latch = uiState.modifiers
