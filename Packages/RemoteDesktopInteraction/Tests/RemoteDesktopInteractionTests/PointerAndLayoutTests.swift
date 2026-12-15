@@ -178,7 +178,7 @@ import Testing
     @Test func everyRowHasTheSameWidth() {
         for layout in [MacKeyboardLayout.ansi, .ansiCompact] {
             for row in layout.rows {
-                #expect(approximately(row.keys.reduce(0) { $0 + $1.width }, layout.unitWidth), "row \(row.id)")
+                #expect(approximately(row.unitWidth, layout.unitWidth), "row \(row.id)")
             }
         }
     }

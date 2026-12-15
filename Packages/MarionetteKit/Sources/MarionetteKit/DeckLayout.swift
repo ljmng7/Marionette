@@ -111,12 +111,22 @@ public struct DeckLayout: Sendable, Hashable {
         var y = rect.y + (rect.height - (heights.reduce(0, +) + gap * Double(heights.count - 1))) / 2
         var frames: [KeyFrame] = []
         for (row, height) in zip(keyboard.rows, heights) {
-            let width = unit * row.keys.reduce(0) { $0 + $1.width } - gap
+            let width = unit * row.unitWidth - gap
             var x = rect.x + (rect.width - width) / 2
             for key in row.keys {
                 let keyWidth = max(1, unit * key.width - gap)
-                frames.append(KeyFrame(key: key, frame: ViewRect(x: x, y: y, width: keyWidth, height: height)))
-                x += keyWidth + gap
+                let halfHeight = (height - gap) / 2
+                switch key.half {
+                case .upper:
+                    // Its column is the lower key's, which comes next and moves on past it.
+                    frames.append(KeyFrame(key: key, frame: ViewRect(x: x, y: y, width: keyWidth, height: halfHeight)))
+                case .lower:
+                    frames.append(KeyFrame(key: key, frame: ViewRect(x: x, y: y + halfHeight + gap, width: keyWidth, height: halfHeight)))
+                    x += keyWidth + gap
+                case nil:
+                    frames.append(KeyFrame(key: key, frame: ViewRect(x: x, y: y, width: keyWidth, height: height)))
+                    x += keyWidth + gap
+                }
             }
             y += height + gap
         }

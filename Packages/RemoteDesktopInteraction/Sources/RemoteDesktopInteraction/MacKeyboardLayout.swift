@@ -33,6 +33,14 @@ public struct MacKeyboardLayout: Sendable, Hashable {
         public var accessibilityName: String
         /// In key units; a letter key is 1.
         public var width: Double
+        /// Half a key's height, stacked with its neighbour in one column, as ↑ over ↓ are.
+        public enum Half: Sendable, Hashable {
+            /// The top half. It takes no width of its own: the ``lower`` key after it does.
+            case upper
+            case lower
+        }
+        /// `nil` for a key of full height.
+        public var half: Half?
 
         /// For a modifier key, which of the modifier's two keys this is; wire it to
         /// ``ModifierLatch/tap(_:side:)`` so a right-hand key is sent as the right-hand key.
@@ -45,7 +53,8 @@ public struct MacKeyboardLayout: Sendable, Hashable {
             label: String,
             shiftedLabel: String? = nil,
             accessibilityName: String,
-            width: Double = 1
+            width: Double = 1,
+            half: Half? = nil
         ) {
             self.id = id
             self.key = key
@@ -54,6 +63,7 @@ public struct MacKeyboardLayout: Sendable, Hashable {
             self.shiftedLabel = shiftedLabel
             self.accessibilityName = accessibilityName
             self.width = width
+            self.half = half
         }
     }
 
@@ -71,9 +81,9 @@ public struct MacKeyboardLayout: Sendable, Hashable {
             self.heightFactor = heightFactor
         }
 
-        /// Sum of the keys' widths, in key units.
+        /// Sum of the keys' widths, in key units. A key over another in one column counts once.
         public var unitWidth: Double {
-            keys.reduce(0) { $0 + $1.width }
+            keys.reduce(0) { $0 + ($1.half == .upper ? 0 : $1.width) }
         }
     }
 
@@ -110,14 +120,14 @@ public struct MacKeyboardLayout: Sendable, Hashable {
     /// tab q … ] \
     /// caps a … ' return
     /// shift z … / shift
-    /// fn control option command space command option ← ↑ ↓ →
+    /// fn control option command space command option ← ↑↓ →
     /// ```
     ///
-    /// The arrows are four keys of full height in the bottom row.
+    /// Like a Magic Keyboard's: ↑ and ↓ are half-height keys stacked in one column between ← and →.
     public static let ansi = MacKeyboardLayout(rows: [
         Row(
             id: 0,
-            keys: [editing("escape", .escape, "esc", String(localized: "Escape", bundle: #bundle), width: 1.75)] + functionKeys(),
+            keys: [editing("escape", .escape, "esc", String(localized: "Escape", bundle: #bundle), width: 1.55)] + functionKeys(),
             heightFactor: 0.6
         ),
         Row(
@@ -129,11 +139,11 @@ public struct MacKeyboardLayout: Sendable, Hashable {
                 ("digit7", .digit7, "7"), ("digit8", .digit8, "8"), ("digit9", .digit9, "9"),
                 ("digit0", .digit0, "0"),
                 ("hyphen", .hyphen, String(localized: "Hyphen", bundle: #bundle)), ("equal", .equal, String(localized: "Equals", bundle: #bundle))
-            ) + [editing("deleteBackward", .deleteBackward, "⌫", String(localized: "Delete", bundle: #bundle), width: 1.5)]
+            ) + [editing("deleteBackward", .deleteBackward, "⌫", String(localized: "Delete", bundle: #bundle), width: 1.3)]
         ),
         Row(
             id: 2,
-            keys: [editing("tab", .tab, "⇥", String(localized: "Tab", bundle: #bundle), width: 1.5)]
+            keys: [editing("tab", .tab, "⇥", String(localized: "Tab", bundle: #bundle), width: 1.3)]
                 + letters(.q, .w, .e, .r, .t, .y, .u, .i, .o, .p)
                 + characters(
                     ("openBracket", .openBracket, String(localized: "Left Bracket", bundle: #bundle)),
@@ -143,17 +153,17 @@ public struct MacKeyboardLayout: Sendable, Hashable {
         ),
         Row(
             id: 3,
-            keys: [editing("capsLock", .capsLock, "⇪", String(localized: "Caps Lock", bundle: #bundle), width: 1.75)]
+            keys: [editing("capsLock", .capsLock, "⇪", String(localized: "Caps Lock", bundle: #bundle), width: 1.65)]
                 + letters(.a, .s, .d, .f, .g, .h, .j, .k, .l)
                 + characters(("semicolon", .semicolon, String(localized: "Semicolon", bundle: #bundle)), ("quote", .quote, String(localized: "Quote", bundle: #bundle)))
-                + [editing("returnOrEnter", .returnOrEnter, String(localized: "↩\u{FE0E}", bundle: #bundle), String(localized: "Return", bundle: #bundle), width: 1.75)]
+                + [editing("returnOrEnter", .returnOrEnter, String(localized: "↩\u{FE0E}", bundle: #bundle), String(localized: "Return", bundle: #bundle), width: 1.65)]
         ),
         Row(
             id: 4,
-            keys: [modifier("leftShift", .leftShift, .shift, String(localized: "Left Shift", bundle: #bundle), width: 2.25)]
+            keys: [modifier("leftShift", .leftShift, .shift, String(localized: "Left Shift", bundle: #bundle), width: 2.15)]
                 + letters(.z, .x, .c, .v, .b, .n, .m)
                 + characters(("comma", .comma, String(localized: "Comma", bundle: #bundle)), ("period", .period, String(localized: "Period", bundle: #bundle)), ("slash", .slash, String(localized: "Slash", bundle: #bundle)))
-                + [modifier("rightShift", .rightShift, .shift, String(localized: "Right Shift", bundle: #bundle), width: 2.25)]
+                + [modifier("rightShift", .rightShift, .shift, String(localized: "Right Shift", bundle: #bundle), width: 2.15)]
         ),
         Row(
             id: 5,
@@ -161,13 +171,13 @@ public struct MacKeyboardLayout: Sendable, Hashable {
                 modifier("function", .function, .function, String(localized: "Function", bundle: #bundle)),
                 modifier("leftControl", .leftControl, .control, String(localized: "Control", bundle: #bundle)),
                 modifier("leftOption", .leftOption, .option, String(localized: "Left Option", bundle: #bundle)),
-                modifier("leftCommand", .leftCommand, .command, String(localized: "Left Command", bundle: #bundle), width: 1.25),
-                editing("space", .space, "", String(localized: "Space", bundle: #bundle), width: 4),
-                modifier("rightCommand", .rightCommand, .command, String(localized: "Right Command", bundle: #bundle), width: 1.25),
+                modifier("leftCommand", .leftCommand, .command, String(localized: "Left Command", bundle: #bundle), width: 1.2),
+                editing("space", .space, "", String(localized: "Space", bundle: #bundle), width: 4.9),
+                modifier("rightCommand", .rightCommand, .command, String(localized: "Right Command", bundle: #bundle), width: 1.2),
                 modifier("rightOption", .rightOption, .option, String(localized: "Right Option", bundle: #bundle)),
                 editing("leftArrow", .leftArrow, "←", String(localized: "Left Arrow", bundle: #bundle)),
-                editing("upArrow", .upArrow, "↑", String(localized: "Up Arrow", bundle: #bundle)),
-                editing("downArrow", .downArrow, "↓", String(localized: "Down Arrow", bundle: #bundle)),
+                editing("upArrow", .upArrow, "↑", String(localized: "Up Arrow", bundle: #bundle), half: .upper),
+                editing("downArrow", .downArrow, "↓", String(localized: "Down Arrow", bundle: #bundle), half: .lower),
                 editing("rightArrow", .rightArrow, "→", String(localized: "Right Arrow", bundle: #bundle)),
             ]
         ),
@@ -179,8 +189,8 @@ public struct MacKeyboardLayout: Sendable, Hashable {
 
     // MARK: Builders
 
-    private static func editing(_ id: String, _ key: KeyCode, _ label: String, _ name: String, width: Double = 1) -> Key {
-        Key(id: id, key: key, role: .editing, label: label, accessibilityName: name, width: width)
+    private static func editing(_ id: String, _ key: KeyCode, _ label: String, _ name: String, width: Double = 1, half: Key.Half? = nil) -> Key {
+        Key(id: id, key: key, role: .editing, label: label, accessibilityName: name, width: width, half: half)
     }
 
     private static func modifier(
@@ -219,7 +229,7 @@ public struct MacKeyboardLayout: Sendable, Hashable {
         }
     }
 
-    /// F1 … F12. Twelve keys of 1.0625 units beside a 1.75-unit esc make the 14.5 of the other rows.
+    /// F1 … F12. Twelve keys of 1.0625 units beside a 1.55-unit esc make the 14.3 of the other rows.
     private static func functionKeys() -> [Key] {
         (0..<12).map { index in
             let name = "F\(index + 1)"
