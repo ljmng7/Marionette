@@ -50,13 +50,10 @@ extension XCUIApplication {
         buttons["Show Other Display in New Window"].waitToExist().tap()
     }
 
-    /// Opens the control strip if it is folded into its handle. The handle fades when the screen
-    /// has not been touched for a while; a touch brings it back.
+    /// Opens the control strip if it is folded into its handle.
     func showControls() {
         if buttons["collapse-controls"].waitForExistence(timeout: 2) { return }
-        let handle = buttons["expand-controls"]
-        if !handle.exists || !handle.isHittable { remoteDisplay.tap() }
-        handle.waitToExist().tap()
+        buttons["expand-controls"].waitToExist().tap()
         buttons["collapse-controls"].waitToExist()
     }
 

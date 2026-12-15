@@ -212,12 +212,6 @@ final class SessionFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["input-panel"].waitForNonExistence(timeout: 5))
         XCTAssertGreaterThan(handle.frame.midX, app.remoteDisplay.frame.midX, "the handle sits at the side of the screen")
 
-        let gone = NSPredicate(format: "exists == false OR isHittable == false")
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: handle)], timeout: 12), .completed, "the handle should fade")
-        app.remoteDisplay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        let back = NSPredicate(format: "exists == true AND isHittable == true")
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: handle)], timeout: 5), .completed, "a touch should bring the handle back")
-
         // Leave with the strip folded, in full screen, on the Mac keyboard: the next session
         // starts the same way.
         handle.tap()

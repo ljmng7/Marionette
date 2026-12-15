@@ -84,9 +84,7 @@ Scripts/with-test-host.sh Scripts/store-assets.sh unstage
 - `stage` hides the Mac's Dock, because the app's control strip sits exactly where the Dock is,
   and opens the document in TextEdit, so that the desktop has something on it. `unstage` closes
   TextEdit, removes the document and gives the Dock its setting back.
-- Each session set captures the strip three times: open (`-toolbar`), folded (`-chevron`) and after
-  the fold button has faded (`-clean`). It fades only upright; otherwise the strip's three buttons
-  stay, and `-clean` is the same as `-chevron`.
+- Each session set captures the strip twice: open (`-toolbar`) and folded (`-chevron`).
 - A touch on the Mac's desktop sends the document window behind Finder, and a pointer left on the
   bottom edge brings the Dock back. Before each picture the test therefore touches the window's
   title bar and the script opens TextEdit again over SSH.

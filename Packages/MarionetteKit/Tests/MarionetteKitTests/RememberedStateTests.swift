@@ -254,30 +254,6 @@ import Testing
         #expect(SessionPreferences(defaults: fixture.defaults).areControlsCollapsed)
     }
 
-    @Test func theHandleOfACollapsedStripFadesAndATouchBringsItBack() async throws {
-        var fixture = try Fixture()
-        fixture.controlsHandleTimeout = .milliseconds(40)
-        let model = try await fixture.connectedModel()
-        model.setControlsCollapsed(true)
-        #expect(model.uiState.isControlsHandleVisible)
-        try await waitUntil { !model.uiState.isControlsHandleVisible }
-
-        for samples in tap(at: ViewPoint(x: 10, y: 10)) { model.handleTouches(samples, on: .stage) }
-        #expect(model.uiState.isControlsHandleVisible)
-        try await waitUntil { !model.uiState.isControlsHandleVisible }
-
-        // A mouse or trackpad does not: with one attached, nothing needs to be on screen.
-        model.pointerMoved(to: ViewPoint(x: 50, y: 50))
-        #expect(!model.uiState.isControlsHandleVisible)
-
-        model.setControlsCollapsed(false)
-        #expect(model.uiState.isControlsHandleVisible)
-        try await Task.sleep(for: .milliseconds(120))
-        #expect(model.uiState.isControlsHandleVisible)
-        #expect(!model.uiState.areControlsCollapsed)
-        model.disconnect()
-    }
-
     @Test func muteIsRemembered() throws {
         let fixture = try Fixture()
         fixture.makeModel().setAudioMuted(true)

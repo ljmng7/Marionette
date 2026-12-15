@@ -17,7 +17,7 @@ import MarionetteKit
 /// joins the row while files move.
 ///
 /// On the upright deck's trackpad there is nothing to switch, so only the fold button and its row are
-/// there; folded, the button fades after a few seconds without a touch and returns on one.
+/// there.
 struct ControlStrip: View {
     let session: SessionModel
     /// The whole stage's height, and how much of its top the status bar and camera housing take.
@@ -33,7 +33,6 @@ struct ControlStrip: View {
     @Namespace private var glass
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.foldContext) private var fold
 
     private static let margin: CGFloat = 10
@@ -70,7 +69,6 @@ struct ControlStrip: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isDeckRow ? .topTrailing : .bottomTrailing)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: collapsed)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: isColumn)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: ui.isControlsHandleVisible)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: session.transfers.hasActivity)
         .animation(reduceMotion ? nil : .snappy, value: bottom)
         // Like the session's title bar, the strip is dark glass with light glyphs in either
@@ -93,11 +91,7 @@ struct ControlStrip: View {
                     controls(compact: true)
                 }
             }
-            // Faded means removed: a merely transparent view stops taking taps once shown again.
-            // With VoiceOver it stays, since the touch that brings it back cannot be found by ear.
-            if !isDeckRow || !collapsed || session.uiState.isControlsHandleVisible || voiceOverEnabled {
-                foldButton(collapsed: collapsed)
-            }
+            foldButton(collapsed: collapsed)
         }
     }
 

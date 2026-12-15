@@ -291,9 +291,6 @@ public final class SessionUIState {
     public var showsFullScreen: Bool { true }
     /// The control strip is folded into its handle.
     public internal(set) var areControlsCollapsed: Bool
-    /// The handle of a collapsed control strip is showing. It goes away by itself after a while and
-    /// comes back when the screen is touched.
-    public internal(set) var isControlsHandleVisible = true
     /// How far the keyboard or the deck reaches up from the bottom of the stage; the control strip
     /// stays above it.
     public internal(set) var bottomObstruction = 0.0
