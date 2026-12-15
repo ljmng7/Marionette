@@ -78,8 +78,10 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: llc.turing.Marionette
+        PRODUCT_BUNDLE_IDENTIFIER: com.jazminli.Marionette
         PRODUCT_NAME: Marionette
+        DEVELOPMENT_TEAM: GZQ8FJW98B
+        CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # A PROVISIONING_PROFILE passed to xcodebuild would also be applied to the packages' resource
