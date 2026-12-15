@@ -80,6 +80,11 @@ public struct DeckLayout: Sendable, Hashable {
 
     /// The gap between neighbouring keys, and between the keys and a trackpad region.
     public static let keySpacing = 4.0
+    /// A deck narrower than this has the keys of ``MacKeyboardLayout/narrow`` upright: an iPhone's.
+    public static let narrowWidth = 500.0
+    /// The height of those keys' rows: theirs alone, whatever the system keyboard's. With keys 35 points
+    /// wide, about the shape of the system keyboard's, and the rest of the height is trackpad.
+    public static let narrowRowHeight = 48.0
     /// The least height the keys need to keep the function row.
     static let functionRowMinimumHeight = 250.0
     /// The thinnest band worth touching.

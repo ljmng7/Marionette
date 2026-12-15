@@ -163,6 +163,26 @@ public final class SessionModel: Identifiable {
     @ObservationIgnored private var deckTrackpad = TrackpadInterpreter(zoomAnchor: .pointer)
     /// Which of the deck's touches type and which are the trackpad's while the Mac keyboard is up.
     @ObservationIgnored private var deckTouches = DeckTouchRecognizer()
+    /// What a finger on the narrow keyboard's fn has come to, and whether a tap of it is waiting to be
+    /// one of two.
+    @ObservationIgnored private var deckFunctionKey = DeckFunctionKey.up
+    @ObservationIgnored private var isDeckFunctionTapWaiting = false
+    @ObservationIgnored private var deckFunctionTask: Task<Void, Never>?
+
+    private enum DeckFunctionKey {
+        case up
+        /// Down for less than ``deckFunctionHold``: a tap or a hold.
+        case undecided
+        /// Pressed on the remote machine too.
+        case held
+        /// The second of two taps, which is not the remote machine's.
+        case spent
+    }
+
+    /// How long the narrow keyboard's fn is down before it is held, and how soon a second tap follows
+    /// the first.
+    static let deckFunctionHold = Duration.milliseconds(200)
+    static let deckFunctionDoubleTap = Duration.milliseconds(300)
     /// The bottom of the deck's surface, while the system keyboard is under it.
     @ObservationIgnored private var deckKeyboardEdge: Double?
     @ObservationIgnored private var keyboardReturnTask: Task<Void, Never>?
@@ -1737,8 +1757,8 @@ public final class SessionModel: Identifiable {
         for effect in effects {
             switch effect {
             case .trackpad(let samples): runTouches(samples, on: .deck)
-            case .keyDown(let key): pressMacKey(key.key)
-            case .keyUp(let key): releaseMacKey(key.key)
+            case .keyDown(let key): pressDeckKey(key)
+            case .keyUp(let key): releaseDeckKey(key)
             case .modifierTapped(let key):
                 if case .modifier(let modifier) = key.role { tapModifier(modifier, side: key.modifierSide) }
             }
@@ -1783,8 +1803,9 @@ public final class SessionModel: Identifiable {
     public func cancelGestures() {
         fileDrags.inputWillBeReleased(everything: false)
         returnSystemKeyboard()
+        resetDeckFunctionKey()
         let keyUps = deckTouches.reset()
-        for case .keyUp(let key) in keyUps { releaseMacKey(key.key) }
+        for case .keyUp(let key) in keyUps { releaseDeckKey(key) }
         if uiState.deckTrackpadGrowth != 0 { uiState.deckTrackpadGrowth = 0 }
         if !uiState.deckPressedKeys.isEmpty { uiState.deckPressedKeys = [] }
         for surface in [TouchSurface.stage, .deck] {
@@ -2078,6 +2099,88 @@ public final class SessionModel: Identifiable {
             keyDown(.leftShift)
         }
         keyDown(key)
+    }
+
+    /// A key of the on-screen Mac keyboard went down. On the narrow one fn is held like the full
+    /// keyboard's, and tapped twice it puts F1 … F12 up until it is tapped again. A single tap is the
+    /// remote machine's, once no second one has followed.
+    public func pressDeckKey(_ key: MacKeyboardLayout.Key) {
+        guard acceptsInput else { return }
+        if key.role == .layerSwitch {
+            deckFunctionTask?.cancel()
+            if isDeckFunctionTapWaiting {
+                isDeckFunctionTapWaiting = false
+                deckFunctionKey = .spent
+                uiState.isDeckFunctionLayerOn = true
+            } else {
+                deckFunctionKey = .undecided
+                afterDeckFunctionDelay(Self.deckFunctionHold) { $0.holdDeckFunctionKey() }
+            }
+            return
+        }
+        // What fn has been doing comes before this key.
+        holdDeckFunctionKey()
+        sendWaitingDeckFunctionTap()
+        pressMacKey(key.key)
+    }
+
+    /// The matching key-up for ``pressDeckKey(_:)``.
+    public func releaseDeckKey(_ key: MacKeyboardLayout.Key) {
+        guard key.role == .layerSwitch else {
+            releaseMacKey(key.key)
+            return
+        }
+        let was = deckFunctionKey
+        deckFunctionKey = .up
+        switch was {
+        case .up, .spent: break
+        case .held: releaseMacKey(.function)
+        case .undecided where uiState.isDeckFunctionLayerOn:
+            deckFunctionTask?.cancel()
+            uiState.isDeckFunctionLayerOn = false
+        case .undecided:
+            isDeckFunctionTapWaiting = true
+            afterDeckFunctionDelay(Self.deckFunctionDoubleTap) { $0.sendWaitingDeckFunctionTap() }
+        }
+    }
+
+    /// Puts the narrow keyboard's F1 … F12 up, or away, without fn.
+    public func toggleDeckFunctionLayer() {
+        guard acceptsInput else { return }
+        uiState.isDeckFunctionLayerOn.toggle()
+    }
+
+    private func holdDeckFunctionKey() {
+        guard deckFunctionKey == .undecided else { return }
+        deckFunctionTask?.cancel()
+        deckFunctionKey = .held
+        pressMacKey(.function)
+    }
+
+    private func sendWaitingDeckFunctionTap() {
+        guard isDeckFunctionTapWaiting else { return }
+        deckFunctionTask?.cancel()
+        isDeckFunctionTapWaiting = false
+        pressMacKey(.function)
+        releaseMacKey(.function)
+    }
+
+    private func resetDeckFunctionKey() {
+        deckFunctionTask?.cancel()
+        isDeckFunctionTapWaiting = false
+        if deckFunctionKey == .held { releaseMacKey(.function) }
+        deckFunctionKey = .up
+        if uiState.isDeckFunctionLayerOn { uiState.isDeckFunctionLayerOn = false }
+    }
+
+    private func afterDeckFunctionDelay(_ delay: Duration, _ action: @escaping @MainActor (SessionModel) -> Void) {
+        deckFunctionTask?.cancel()
+        let clock = dependencies.clock
+        deckFunctionTask = Task { [weak self] in
+            try? await clock.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            action(self)
+        }
     }
 
     /// The matching key-up for ``pressMacKey(_:)``.

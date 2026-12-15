@@ -124,14 +124,16 @@ private struct DeckPanel: View {
     var body: some View {
         let ui = session.uiState
         let isUpright = ui.isDeckUpright
-        // Upright, the keys go down over the strip the system keeps at the bottom edge. They begin
-        // where the system keyboard's bar does, and the trackpad is the same over either.
+        // Upright, the keys go down over the strip the system keeps at the bottom edge. On an iPad they
+        // begin where the system keyboard's bar does, and the trackpad is the same over either; an iPhone's
+        // have a height of their own, and the trackpad goes from one to the other.
         GeometryReader { outer in
             GeometryReader { proxy in
                 let size = ViewSize(width: proxy.size.width, height: proxy.size.height)
-                let keyboard = MacKeyboardLayout.ansi
+                let isNarrow = size.width < DeckLayout.narrowWidth
+                let keyboard = isNarrow ? (ui.isDeckFunctionLayerOn ? MacKeyboardLayout.narrowFunctionLayer : .narrow) : .ansi
                 let bottom = trackpadBottom(aboveKeyboardIn: size)
-                let rowHeight = bottom.flatMap { DeckLayout.rowHeight(rows: keyboard.rows.count, height: size.height - $0 - DeckLayout.keySpacing) }
+                let rowHeight = isNarrow ? DeckLayout.narrowRowHeight : bottom.flatMap { DeckLayout.rowHeight(rows: keyboard.rows.count, height: size.height - $0 - DeckLayout.keySpacing) }
                 let layout = DeckLayout(
                     in: size,
                     keysAtBottom: isUpright,

@@ -176,7 +176,7 @@ import Testing
 /// The on-screen Mac keyboard's geometry and legends.
 @Suite struct MacKeyboardLayoutTests {
     @Test func everyRowHasTheSameWidth() {
-        for layout in [MacKeyboardLayout.ansi, .ansiCompact] {
+        for layout in [MacKeyboardLayout.ansi, .ansiCompact, .narrow, .narrowFunctionLayer] {
             for row in layout.rows {
                 #expect(approximately(row.unitWidth, layout.unitWidth), "row \(row.id)")
             }
@@ -192,6 +192,18 @@ import Testing
             #expect(key.width > 0)
         }
         #expect(MacKeyboardLayout.ansi.key(withID: "no-such-key") == nil)
+    }
+
+    /// The narrow keyboard leaves out only the modifiers' second keys, and no key is there twice.
+    @Test func theNarrowLayoutHasEveryKeyOnceOnOneOfItsTwoLayers() {
+        let plain = MacKeyboardLayout.narrow.rows.flatMap(\.keys), functions = MacKeyboardLayout.narrowFunctionLayer.rows.flatMap(\.keys)
+        for keys in [plain, functions] {
+            #expect(Set(keys.map(\.id)).count == keys.count)
+            #expect(keys.contains { $0.role == .layerSwitch })
+        }
+        let all = Set(MacKeyboardLayout.ansi.rows.flatMap(\.keys).map(\.id))
+        let missing = all.subtracting((plain + functions).map(\.id))
+        #expect(missing == ["rightShift", "rightCommand", "rightOption"])
     }
 
     @Test func theFunctionRowIsOnlyInTheFullLayout() {

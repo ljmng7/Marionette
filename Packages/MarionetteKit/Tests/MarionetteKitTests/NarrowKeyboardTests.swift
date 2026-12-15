@@ -1,0 +1,86 @@
+// Copyright © 2026 Turing Software, LLC
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import RemoteDesktopCore
+import RemoteDesktopInteraction
+import Testing
+@testable import MarionetteKit
+
+/// The Mac keyboard on an iPhone held upright.
+@MainActor
+@Suite struct NarrowKeyboardTests {
+    private static let size = ViewSize(width: 390, height: 540)
+
+    private func layout(_ keyboard: MacKeyboardLayout) -> DeckLayout {
+        DeckLayout(in: Self.size, keysAtBottom: true, bottomRowHeight: 54.5, keyboard: keyboard)
+    }
+
+    @Test func lettersAreWideEnoughToTypeAndBothLayersAreTheSameSize() throws {
+        let plain = layout(.narrow), functions = layout(.narrowFunctionLayer)
+        let a = try #require(plain.keyFrames.first { $0.key.id == "a" })
+        #expect(a.frame.width > 30)
+        #expect(plain.keys == functions.keys)
+        let full = DeckLayout(in: Self.size, keysAtBottom: true, bottomRowHeight: 54.5)
+        #expect(full.keys == plain.keys)
+    }
+
+    @Test func fnIsTheMacsTappedOrHeldAndTwoTapsPutTheFunctionKeysUp() async throws {
+        let fixture = try Fixture()
+        var preferences = SessionPreferences(defaults: fixture.defaults)
+        preferences.usesMacHelper = true
+        preferences.save(to: fixture.defaults)
+        let model = try await fixture.connectedModel()
+        let session = fixture.backend.sessions[0]
+        func key(_ id: String) throws -> MacKeyboardLayout.Key {
+            try #require(MacKeyboardLayout.narrowFunctionLayer.key(withID: id))
+        }
+        func tap(_ id: String) throws {
+            model.pressDeckKey(try key(id))
+            model.releaseDeckKey(try key(id))
+        }
+        func sent() -> [KeyCode?] { session.receivedInput.compactMap(\.key).map(\.key) }
+
+        // One tap is the Mac's, after the time a second one has to follow.
+        try tap("function")
+        #expect(sent().isEmpty)
+        try await waitUntil { sent() == [.function, .function] }
+
+        // Two put the function keys up, and the Mac hears of neither. Another puts them away.
+        try tap("function")
+        try tap("function")
+        #expect(model.uiState.isDeckFunctionLayerOn)
+        try tap("f1")
+        try tap("f2")
+        #expect(model.uiState.isDeckFunctionLayerOn)
+        try tap("function")
+        #expect(!model.uiState.isDeckFunctionLayerOn)
+        try await Task.sleep(for: SessionModel.deckFunctionDoubleTap * 2)
+        #expect(Array(sent().dropFirst(2)) == [.f1, .f1, .f2, .f2])
+
+        // Held, it is down on the Mac for as long, alone or under another key.
+        model.pressDeckKey(try key("function"))
+        try await waitUntil { sent().count == 7 }
+        #expect(!model.uiState.isDeckFunctionLayerOn)
+        try tap("leftArrow")
+        model.releaseDeckKey(try key("function"))
+        #expect(Array(sent().dropFirst(6)) == [.function, .home, .home, .function])
+
+        // A chord faster than the hold is one all the same, and a key after a tap comes after it.
+        model.pressDeckKey(try key("function"))
+        try tap("leftArrow")
+        model.releaseDeckKey(try key("function"))
+        #expect(Array(sent().dropFirst(10)) == [.function, .home, .home, .function])
+        try tap("function")
+        try tap("a")
+        #expect(Array(sent().dropFirst(14)) == [.function, .function, .a, .a])
+
+        // Interrupted, nothing stays down.
+        model.pressDeckKey(try key("function"))
+        try await waitUntil { sent().count == 19 }
+        model.cancelGestures()
+        model.releaseDeckKey(try key("function"))
+        #expect(Array(sent().dropFirst(18)) == [.function, .function])
+        model.disconnect()
+    }
+}

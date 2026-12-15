@@ -20,6 +20,9 @@ struct MacKeyboardView: View {
     /// edge: the keys in its corners follow their curve.
     var screen: CGRect?
 
+    /// An iPhone's keyboard held upright (``MacKeyboardLayout/narrow``).
+    private var isNarrowKeyboard: Bool { layout.keyFrames.contains { $0.key.role == .layerSwitch } }
+
     var body: some View {
         let pressed = session.uiState.deckPressedKeys
         // On a screen with square corners, the keyboard has the trackpad's.
@@ -73,19 +76,36 @@ struct MacKeyboardView: View {
                 onPress: { session.tapModifier(modifier, side: key.modifierSide) },
                 onRelease: {}
             ) {
-                MagicKeyLegend(key: key, size: size, isCut: shape.isCut)
+                MagicKeyLegend(key: key, size: size, isCentered: isNarrowKeyboard, isCut: shape.isCut)
             }
             .accessibilityIdentifier(key.modifierSide == .left || modifier == .function ? "modifier-\(modifier.rawValue)" : "modifier-\(modifier.rawValue)-right")
+        } else if key.role == .layerSwitch {
+            let isOn = session.uiState.isDeckFunctionLayerOn
+            MagicKeyCap(
+                isPressed: pressed,
+                shape: shape,
+                isSmall: MagicKeyLegend.isSmall(size),
+                isLatched: isOn,
+                isLocked: isOn,
+                accessibilityName: key.accessibilityName,
+                accessibilityValue: isOn ? String(localized: "Locked") : String(localized: "Off"),
+                onPress: { session.pressDeckKey(key) },
+                onRelease: { session.releaseDeckKey(key) }
+            ) {
+                MagicKeyLegend(key: key, size: size, isCentered: isNarrowKeyboard)
+            }
+            .accessibilityAction(named: "Function Keys") { session.toggleDeckFunctionLayer() }
+            .accessibilityIdentifier("modifier-function")
         } else {
             MagicKeyCap(
                 isPressed: pressed,
                 shape: shape,
                 isSmall: MagicKeyLegend.isSmall(size),
                 accessibilityName: key.accessibilityName,
-                onPress: { session.pressMacKey(key.key) },
-                onRelease: { session.releaseMacKey(key.key) }
+                onPress: { session.pressDeckKey(key) },
+                onRelease: { session.releaseDeckKey(key) }
             ) {
-                MagicKeyLegend(key: key, size: size, isCut: shape.isCut, isCapsLockOn: session.uiState.isMacKeyboardCapsLockOn)
+                MagicKeyLegend(key: key, size: size, isCentered: isNarrowKeyboard, isCut: shape.isCut, isCapsLockOn: session.uiState.isMacKeyboardCapsLockOn)
             }
             .accessibilityIdentifier("mac-key-\(key.id)")
         }
@@ -187,6 +207,8 @@ private struct MagicKeyCap<Label: View>: View {
 private struct MagicKeyLegend: View {
     let key: MacKeyboardLayout.Key
     let size: CGSize
+    /// On the narrow keyboard, words and symbols are in the middle of their keys, not in a corner.
+    var isCentered = false
     /// In a screen corner that takes the key's own outer corner.
     var isCut = false
     /// Lights the 中/英 key's dot, as the Mac's green light.
@@ -239,20 +261,29 @@ private struct MagicKeyLegend: View {
                 }
             }
         case .corner(let text, let alignment, let symbol):
-            let size = symbol ? 11.0 : 10
+            let size = isCentered ? 13.0 : symbol ? 11 : 10
             Group {
                 if symbol { Image(systemName: text).font(.system(size: size)) } else { Text(text).font(.system(size: size)) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCentered ? .center : alignment)
         case .capsLock:
-            VStack(alignment: .leading) {
-                Circle().fill(isCapsLockOn ? Color.green : Color(white: 0.35)).frame(width: 4, height: 4)
-                Spacer(minLength: 0)
-                Text("中/英").font(.system(size: 10))
+            let light = Circle().fill(isCapsLockOn ? Color.green : Color(white: 0.35)).frame(width: 4, height: 4)
+            if isCentered {
+                Text("中/英").font(.system(size: 13))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .topLeading) { light }
+            } else {
+                VStack(alignment: .leading) {
+                    light
+                    Spacer(minLength: 0)
+                    Text("中/英").font(.system(size: 10))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         case .function:
-            if isNarrow {
+            if isCentered {
+                Text("fn").font(.system(size: 13))
+            } else if isNarrow {
                 Text("fn").font(.system(size: 10))
             } else {
                 // Opposite corners: the one between them can be the screen's, which takes the key's.
@@ -373,6 +404,8 @@ private struct MagicKeyLegend: View {
             }
         case .character:
             return .letter(key.label.uppercased())
+        case .layerSwitch:
+            return .function
         case .editing:
             switch key.id {
             case "escape": return .corner("esc", .bottomLeading, symbol: false)

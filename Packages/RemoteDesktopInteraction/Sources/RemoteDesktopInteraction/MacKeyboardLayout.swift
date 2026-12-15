@@ -17,6 +17,8 @@ public struct MacKeyboardLayout: Sendable, Hashable {
             case function
             /// esc, tab, return, delete, space, the arrows and caps lock.
             case editing
+            /// fn on the narrow keyboard, which shows F1 … F12 and the rarer symbols while it is on.
+            case layerSwitch
         }
 
         /// Stable and unique within the layout. The built-in layouts use the name of the key's
@@ -187,7 +189,49 @@ public struct MacKeyboardLayout: Sendable, Hashable {
     /// F1 … F12 through the fn layer.
     public static let ansiCompact = MacKeyboardLayout(rows: Array(ansi.rows.dropFirst()))
 
+    /// The Mac keyboard for a screen as narrow as an iPhone's held upright, 10 units wide: one of each
+    /// modifier, and what does not fit on the fn layer (``narrowFunctionLayer``).
+    ///
+    /// ```
+    /// esc tab - = ; ' , . / fn
+    /// 1 … 0
+    /// q … p
+    /// a … l delete
+    /// caps z … m return
+    /// shift control option command space ← ↑↓ →
+    /// ```
+    public static let narrow = MacKeyboardLayout(rows: [
+        Row(id: 0, keys: ["escape", "tab", "hyphen", "equal", "semicolon", "quote", "comma", "period", "slash"].map { resized($0) } + [layerSwitch]),
+        Row(id: 1, keys: (1...9).map { resized("digit\($0)") } + [resized("digit0")]),
+        Row(id: 2, keys: "qwertyuiop".map { resized(String($0)) }),
+        Row(id: 3, keys: "asdfghjkl".map { resized(String($0)) } + [resized("deleteBackward")]),
+        Row(id: 4, keys: [resized("capsLock", 1.5)] + "zxcvbnm".map { resized(String($0)) } + [resized("returnOrEnter", 1.5)]),
+        Row(id: 5, keys: [resized("leftShift", 1.25)] + ["leftControl", "leftOption", "leftCommand"].map { resized($0) } + [resized("space", 2)]
+            + ["leftArrow", "upArrow", "downArrow", "rightArrow"].map { resized($0, 1.25) }),
+    ])
+
+    /// ``narrow`` while fn is on: F1 … F12 and the symbols that have no key without it.
+    public static let narrowFunctionLayer: MacKeyboardLayout = {
+        var layout = narrow
+        layout.rows[0].keys = ["escape", "tab", "f11", "f12", "graveAccent", "openBracket", "closeBracket", "backslash", "slash"].map { resized($0) } + [layerSwitch]
+        layout.rows[1].keys = (1...10).map { resized("f\($0)") }
+        return layout
+    }()
+
+    private static let layerSwitch: Key = {
+        var key = resized("function")
+        key.role = .layerSwitch
+        return key
+    }()
+
     // MARK: Builders
+
+    /// A key of ``ansi`` at another width.
+    private static func resized(_ id: String, _ width: Double = 1) -> Key {
+        guard var key = ansi.key(withID: id) else { preconditionFailure("no key \(id)") }
+        key.width = width
+        return key
+    }
 
     private static func editing(_ id: String, _ key: KeyCode, _ label: String, _ name: String, width: Double = 1, half: Key.Half? = nil) -> Key {
         Key(id: id, key: key, role: .editing, label: label, accessibilityName: name, width: width, half: half)
