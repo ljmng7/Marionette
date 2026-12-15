@@ -64,7 +64,8 @@ final class FileDropHandler: NSObject, UIDropInteractionDelegate {
     // MARK: UIDropInteractionDelegate
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-        !names(in: session).isEmpty
+        // The magnified picture is only to look at.
+        view?.session?.uiState.isMagnifying != true && !names(in: session).isEmpty
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {

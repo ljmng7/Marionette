@@ -162,6 +162,8 @@ struct MarionetteCommands: Commands {
                 .disabled(session == nil || session?.uiState.zoomMode == .fit)
             Button("Actual Size") { session?.setZoomMode(.actualSize) }
                 .disabled(session == nil)
+            Toggle("Magnifier", isOn: Binding(get: { session?.uiState.isMagnifying == true }, set: { session?.setMagnifying($0) }))
+                .disabled(session?.phase != .connected || session?.externalDisplayMode == .externalOnly)
             Divider()
             if let session, session.layout.displays.count > 1 {
                 Menu("Display") {

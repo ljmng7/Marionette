@@ -902,6 +902,16 @@
         }
       }
     },
+    "Exit Magnifier" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出放大镜"
+          }
+        }
+      }
+    },
     "External Display" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1578,6 +1588,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 已安装 Marionette 助手"
+          }
+        }
+      }
+    },
+    "Magnifier" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大镜"
           }
         }
       }

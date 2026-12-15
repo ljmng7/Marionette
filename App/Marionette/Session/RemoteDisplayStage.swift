@@ -91,6 +91,14 @@ struct RemoteDisplayStage: View {
                     .transition(.opacity)
                 }
             }
+            .overlay {
+                if session.uiState.isMagnifying, session.phase == .connected {
+                    MagnifierOverlay(session: session, insets: insets)
+                        .ignoresSafeArea(ignoredRegions, edges: ignoredEdges)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: session.uiState.isMagnifying)
             // Laid out against the whole screen, so the strip can sit just above whatever is at the
             // bottom: the keyboard, the deck, or nothing.
             .overlay(alignment: .bottom) {

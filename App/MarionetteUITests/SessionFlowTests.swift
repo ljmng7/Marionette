@@ -814,4 +814,36 @@ final class SessionFlowTests: XCTestCase {
         app.element("mac-key-a").tap()
         XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “a”"))
     }
+
+    /// The magnifier enlarges the picture to look at: a drag moves it, and nothing on it clicks.
+    @MainActor
+    func testTheMagnifierMovesThePictureAndClicksNothing() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication.marionette(autoConnect: true)
+        app.remoteDisplay.waitToExist()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "High Performance"))
+        app.showControls()
+        let button = app.buttons["magnifier"].waitToExist()
+        button.tap()
+        let map = app.element("magnifier-map").waitToExist()
+        XCTAssertEqual(map.value as? String, "2.0×")
+        let exit = app.buttons["exit-magnifier"].waitToExist()
+        XCTAssertLessThan(map.frame.maxX, exit.frame.minX)
+        Thread.sleep(forTimeInterval: 1.5)
+        let center = app.remoteDisplay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        center.tap()
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: -80, dy: -30)))
+        app.remoteDisplay.pinch(withScale: 1.6, velocity: 1)
+        XCTAssertNotEqual(map.value as? String, "2.0×")
+        XCTAssertTrue((app.remoteDisplay.value as? String ?? "").contains("0 clicks"))
+        exit.tap()
+        XCTAssertTrue(map.waitForNonExistence(timeout: 5))
+        // The button turns it on and off as well, and off, a tap is a click again.
+        button.tap()
+        app.element("magnifier-map").waitToExist()
+        button.tap()
+        XCTAssertTrue(app.element("magnifier-map").waitForNonExistence(timeout: 5))
+        center.tap()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "1 clicks"))
+    }
 }

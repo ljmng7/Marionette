@@ -268,6 +268,8 @@ public final class SessionModel: Identifiable {
     @ObservationIgnored private var keyboardOverlap = 0.0
     @ObservationIgnored private var deckOverlap = 0.0
     @ObservationIgnored private var movesPicture = false
+    @ObservationIgnored private var magnifier = MagnifierInterpreter()
+    @ObservationIgnored private var viewportBeforeMagnifying: ViewportModel?
     /// Plays haptics for gesture milestones; set by the platform layer.
     @ObservationIgnored public var onFeedback: ((InteractionEffect.Feedback) -> Void)?
     /// Called once, when the session connects for the first time; not when it reconnects.
@@ -1051,6 +1053,7 @@ public final class SessionModel: Identifiable {
     }
 
     private func show(display id: DisplayID, zoom: ViewportModel.ZoomMode) {
+        endMagnifying()
         chosenDisplay = id
         uiState.selectedDisplay = id
         uiState.pointerDisplay = nil
@@ -1058,7 +1061,46 @@ public final class SessionModel: Identifiable {
         apply(layout: layout, restartRenderer: true)
     }
 
+    /// Turns the magnifier on, at twice the size the picture has now, or off, which puts it back.
+    public func setMagnifying(_ magnifies: Bool) {
+        guard magnifies != uiState.isMagnifying else { return }
+        guard !magnifies || (phase == .connected && hasFirstFrame && externalDisplayMode != .externalOnly) else { return }
+        // What is held on the remote machine is let go of before the picture stops taking input.
+        cancelGestures()
+        let shown = uiState.shownPicture
+        if magnifies {
+            viewportBeforeMagnifying = uiState.viewport
+            uiState.isMagnifying = true
+            updateObstruction()
+            uiState.viewport.setScale(uiState.viewport.scale * 2, around: uiState.viewport.availableRect.center)
+        } else {
+            uiState.isMagnifying = false
+            updateObstruction()
+            if let before = viewportBeforeMagnifying {
+                if before.mode == .free {
+                    uiState.viewport.setScale(before.scale, around: uiState.viewport.availableRect.center)
+                    uiState.viewport.pan(by: before.origin - uiState.viewport.origin)
+                } else {
+                    uiState.viewport.setMode(before.mode)
+                }
+            }
+            viewportBeforeMagnifying = nil
+        }
+        if movesPicture { uiState.pictureMotion = PictureMotion(picture: shown, obstruction: uiState.bottomObstruction) }
+        pushGeometry()
+    }
+
+    /// The picture is about to be placed anew, so there is nothing to put back.
+    private func endMagnifying() {
+        guard uiState.isMagnifying else { return }
+        cancelGestures()
+        uiState.isMagnifying = false
+        viewportBeforeMagnifying = nil
+        updateObstruction()
+    }
+
     public func setZoomMode(_ mode: ViewportModel.ZoomMode) {
+        endMagnifying()
         uiState.pictureMotion = nil
         uiState.viewport.setMode(mode)
         pushGeometry()
@@ -1310,7 +1352,7 @@ public final class SessionModel: Identifiable {
             placeDesktopForInputMode()
         }
         var insets = ViewInsets(bottom: bottom)
-        if bottom > 0 {
+        if bottom > 0 || uiState.isMagnifying {
             // The desktop made smaller to fit above the keyboard keeps clear of the bars above it,
             // so its menu bar shows. The control strip standing on the keyboard floats over it.
             insets.top = topClearance
@@ -1400,6 +1442,7 @@ public final class SessionModel: Identifiable {
         guard landscapePane != uprightPane else { return }
         uprightPane = landscapePane
         if uiState.isDeckUpright != (landscapePane != nil) {
+            setMagnifying(false)
             cancelGestures()
             uiState.isDeckUpright = landscapePane != nil
             // Upright, the picture is touched and the deck's trackpad is the mouse; the mode chosen
@@ -1665,6 +1708,7 @@ public final class SessionModel: Identifiable {
             return
         }
         let wasExternalOnly = externalDisplayMode == .externalOnly
+        setMagnifying(false)
         externalDisplayMode = mode
         if mode == .externalOnly, inputModeBeforeExternal == nil {
             inputModeBeforeExternal = uiState.inputMode
@@ -1857,6 +1901,14 @@ public final class SessionModel: Identifiable {
         on surface: TouchSurface,
         _ body: (inout any GestureInterpreter, inout InteractionContext) -> [InteractionEffect]
     ) {
+        if surface == .stage, uiState.isMagnifying {
+            interact(relative: false) { context in
+                var interpreter: any GestureInterpreter = magnifier
+                defer { magnifier = interpreter as? MagnifierInterpreter ?? magnifier }
+                return body(&interpreter, &context)
+            }
+            return
+        }
         switch (surface, uiState.inputMode) {
         case (.deck, _), (.stage, .trackpad) where externalDisplayMode == .externalOnly:
             // With the picture on the monitor, this screen is a trackpad and nothing else.
@@ -1991,26 +2043,45 @@ public final class SessionModel: Identifiable {
 
     /// The system pointer moved over the remote display (hover, or a drag with buttons held).
     public func pointerMoved(to location: ViewPoint) {
+        guard !uiState.isMagnifying else { return }
         interact(relative: false) { pointerInterpreter.move(to: location, context: &$0) }
     }
 
     /// The complete set of mouse buttons now held.
     public func pointerButtons(_ buttons: PointerButtons, at location: ViewPoint) {
+        if uiState.isMagnifying {
+            // Held down, a mouse moves the picture as a finger does.
+            let phase: TouchSample.Phase = buttons.isEmpty ? .ended : magnifier.isIdle ? .began : .moved
+            run(on: .stage) { $0.handle([TouchSample(id: -1, phase: phase, location: location, timestamp: 0)], context: &$1) }
+            return
+        }
         interact(relative: false) { pointerInterpreter.setButtons(buttons, at: location, context: &$0) }
     }
 
     /// A step of a wheel or trackpad scroll. `delta` is in view points.
     public func pointerScrolled(by delta: ViewVector, at location: ViewPoint, phase: ScrollEvent.Phase, isPrecise: Bool = true) {
+        if uiState.isMagnifying {
+            interact(relative: false) { magnifier.scroll(by: delta, context: &$0) }
+            return
+        }
         interact(relative: false) { pointerInterpreter.scroll(by: delta, at: location, phase: phase, isPrecise: isPrecise, context: &$0) }
     }
 
     /// A trackpad pinch: zooms the view, sends nothing.
     public func pointerMagnified(by factor: Double, at location: ViewPoint) {
+        if uiState.isMagnifying {
+            interact(relative: false) { magnifier.magnify(by: factor, at: location, context: &$0) }
+            return
+        }
         interact(relative: false) { pointerInterpreter.magnify(by: factor, at: location, context: &$0) }
     }
 
     /// One Apple Pencil sample: the tip is the pointer, touching is the primary button.
     public func pencil(_ sample: TouchSample) {
+        if uiState.isMagnifying {
+            run(on: .stage) { $0.handle([sample], context: &$1) }
+            return
+        }
         interact(relative: false) { pointerInterpreter.pencil(sample, context: &$0) }
     }
 

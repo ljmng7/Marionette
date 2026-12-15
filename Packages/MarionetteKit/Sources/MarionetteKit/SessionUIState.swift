@@ -371,6 +371,9 @@ public final class SessionUIState {
     /// How far the keyboard or the deck reaches up from the bottom of the stage; the control strip
     /// stays above it.
     public internal(set) var bottomObstruction = 0.0
+    /// The magnifier is on: the picture is enlarged to look at, moved and pinched by the fingers on it,
+    /// and takes no input for the remote machine.
+    public internal(set) var isMagnifying = false
     /// Where the picture is drawn, and what is over the stage's lower part, on their way to
     /// ``viewport``'s place and ``bottomObstruction``: `nil` once there. Only what is drawn follows this;
     /// touches count where the picture is going.

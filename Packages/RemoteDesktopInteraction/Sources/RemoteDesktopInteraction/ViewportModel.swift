@@ -167,6 +167,18 @@ public struct ViewportModel: Sendable, Hashable, Codable {
     /// Device pixels per remote pixel at the current scale (1 means pixel-exact).
     public var magnification: Double { scale / actualSizeScale }
 
+    /// How many times larger than fitted the display is shown.
+    public var fitMagnification: Double { scale / fitScale }
+
+    /// The part of the display that is on screen and not under anything, from 0 to 1 along each side.
+    public var visiblePart: ViewRect {
+        let frame = contentFrame, clear = bounds.inset(by: obstructionInsets)
+        guard frame.width > 0, frame.height > 0 else { return ViewRect(x: 0, y: 0, width: 1, height: 1) }
+        let left = min(max((clear.minX - frame.minX) / frame.width, 0), 1), right = min(max((clear.maxX - frame.minX) / frame.width, 0), 1)
+        let top = min(max((clear.minY - frame.minY) / frame.height, 0), 1), bottom = min(max((clear.maxY - frame.minY) / frame.height, 0), 1)
+        return ViewRect(x: left, y: top, width: max(0, right - left), height: max(0, bottom - top))
+    }
+
     /// Whether the content overflows the available area on either axis, so a drag can move it.
     public var isPannable: Bool {
         let available = availableRect

@@ -51,6 +51,18 @@ struct ControlStrip: View {
         return division.maxX + 8
     }
 
+    /// Whether the strip reaches the stage's top right corner, where the magnifier has its button too:
+    /// over a keyboard on an iPhone's side the column is as tall as the room above.
+    static func takesCorner(in session: SessionModel, stageHeight: CGFloat) -> Bool {
+        let ui = session.uiState
+        guard !ui.isDeckUpright, ui.bottomObstruction > 0 else { return false }
+        if session.shownDeckSurface == .keyboard, ui.keyboardPlacement == .left { return false }
+        return stageHeight - ui.bottomObstruction < columnHeight + 2 * (44 + spacing)
+    }
+
+    /// What a button takes of the room beside it.
+    static let buttonWidth: CGFloat = 44 + spacing
+
     /// The deck has only trackpad on the strip's side: the strip stays where it is, over that.
     private var clearsNothing: Bool {
         switch session.shownDeckSurface {
@@ -168,6 +180,11 @@ struct ControlStrip: View {
             item("Scale to Fit", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { session.setScaleToFit(true) }
                 .disabled(ui.zoomMode == .fit)
                 .accessibilityIdentifier("scale-to-fit")
+            item("Magnifier", systemImage: "plus.magnifyingglass") { session.setMagnifying(!ui.isMagnifying) }
+                .background { if ui.isMagnifying { Circle().fill(.white.opacity(0.25)).padding(3) } }
+                .disabled(session.phase != .connected || session.externalDisplayMode == .externalOnly)
+                .accessibilityAddTraits(ui.isMagnifying ? .isSelected : [])
+                .accessibilityIdentifier("magnifier")
             StripDivider()
             moreMenu
         }
