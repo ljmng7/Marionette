@@ -79,9 +79,9 @@ struct StageDeck: View {
     private func surround(in size: ViewSize) -> DeckLayout? {
         let ui = session.uiState
         guard ui.bottomObstruction > 0, session.phase == .connected, session.hasFirstFrame, !ui.isPasswordEntryPresented, session.externalDisplayMode != .externalOnly else { return nil }
-        let covered = max(ui.bottomObstruction, DeckLayout.margin + KeyboardAccessoryView.margin)
+        let covered = max(ui.shownObstruction, DeckLayout.margin + KeyboardAccessoryView.margin)
         let bottom = size.height - covered + KeyboardAccessoryView.margin - DeckLayout.keySpacing
-        return .aroundPicture(ui.viewport.contentFrame, in: size, bottom: bottom)
+        return .aroundPicture(ui.shownPicture, in: size, bottom: bottom)
     }
 
     /// With the picture on the monitor, what the screen says in its place has the room.

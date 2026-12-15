@@ -73,6 +73,7 @@ struct RemoteDisplayStage: View {
                     accessibilityLabel: String(localized: "Remote Display, \(session.selectedDisplay?.name ?? session.title)"),
                     reportsDiagnostics: launchOptions.reportsDiagnostics
                 )
+                PictureMotionDriver(session: session, isMoving: session.uiState.pictureMotion != nil)
                 // In the picture's coordinates, like the two above, so the remote pointer can reach it.
                 RemoteDragWell(session: session, surface: .device)
                 // In a pane of its own the deck is beside the stage instead (``InputDeck``).
@@ -270,6 +271,59 @@ struct StagePaneProbe: ViewModifier {
                     }
             }
             .ignoresSafeArea(.keyboard)
+        }
+    }
+}
+
+/// Steps the picture's movements with the screen's frames, while there is one.
+private struct PictureMotionDriver: UIViewRepresentable {
+    let session: SessionModel
+    let isMoving: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let (session, moves) = (session, !reduceMotion)
+        // Not from within the update: this changes observed state.
+        if context.coordinator.moves != moves {
+            context.coordinator.moves = moves
+            DispatchQueue.main.async { session.setMovesPicture(moves) }
+        }
+        context.coordinator.run(isMoving ? session : nil)
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.run(nil)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var moves: Bool?
+        private weak var session: SessionModel?
+        private var link: CADisplayLink?
+
+        func run(_ session: SessionModel?) {
+            self.session = session
+            if session == nil {
+                link?.invalidate()
+                link = nil
+            } else if link == nil {
+                let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+                link.add(to: .main, forMode: .common)
+                self.link = link
+            }
+        }
+
+        @objc private func step(_ link: CADisplayLink) {
+            session?.stepPicture(at: link.targetTimestamp)
         }
     }
 }

@@ -133,6 +133,40 @@ private func isInOnePiece(_ rects: [ViewRect]) -> Bool {
         model.disconnect()
     }
 
+    @Test func thePictureMovesThereWithTheKeyboard() async throws {
+        let fixture = try Fixture()
+        let model = try await fixture.connectedModel()
+        model.stageLayoutChanged(size: CGSize(width: 874, height: 402), safeArea: .zero, deviceScale: 3)
+        try await waitUntil { model.hasFirstFrame }
+        let before = model.uiState.viewport.contentFrame
+        // Nothing to step it: it is there at once.
+        model.setKeyboardOverlap(200)
+        #expect(model.uiState.pictureMotion == nil)
+        model.setKeyboardOverlap(0)
+
+        model.setMovesPicture(true)
+        model.setKeyboardOverlap(200)
+        let after = model.uiState.viewport.contentFrame
+        #expect(after.width < before.width)
+        #expect(model.uiState.shownPicture == before)
+        var widths: [Double] = []
+        for step in 0..<20 {
+            model.stepPicture(at: 10 + Double(step) / 60)
+            widths.append(model.uiState.shownPicture.width)
+        }
+        #expect(widths == widths.sorted(by: >))
+        #expect(widths.allSatisfy { $0 <= before.width && $0 >= after.width })
+        // Turned back on the way, it goes back from where it is.
+        let reached = model.uiState.shownPicture
+        model.setKeyboardOverlap(0)
+        #expect(model.uiState.shownPicture == reached)
+        model.stepPicture(at: 11)
+        model.stepPicture(at: 12)
+        #expect(model.uiState.pictureMotion == nil)
+        #expect(model.uiState.shownPicture == before)
+        model.disconnect()
+    }
+
     @Test func thePlaceIsRememberedWithTheKeyboard() throws {
         let fixture = try Fixture()
         let model = fixture.makeModel()

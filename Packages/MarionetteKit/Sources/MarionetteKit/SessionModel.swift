@@ -267,6 +267,7 @@ public final class SessionModel: Identifiable {
     private var chosenDisplayKey: String { "session.display.\(computer.id.uuidString)" }
     @ObservationIgnored private var keyboardOverlap = 0.0
     @ObservationIgnored private var deckOverlap = 0.0
+    @ObservationIgnored private var movesPicture = false
     /// Plays haptics for gesture milestones; set by the platform layer.
     @ObservationIgnored public var onFeedback: ((InteractionEffect.Feedback) -> Void)?
     /// Called once, when the session connects for the first time; not when it reconnects.
@@ -1058,6 +1059,7 @@ public final class SessionModel: Identifiable {
     }
 
     public func setZoomMode(_ mode: ViewportModel.ZoomMode) {
+        uiState.pictureMotion = nil
         uiState.viewport.setMode(mode)
         pushGeometry()
         savePreferences()
@@ -1265,6 +1267,7 @@ public final class SessionModel: Identifiable {
         viewport.safeAreaInsets = ViewInsets(left: safeArea.left, right: safeArea.right)
         viewport.deviceScale = deviceScale
         if viewport != uiState.viewport {
+            uiState.pictureMotion = nil
             uiState.viewport = viewport
             pushGeometry()
             paneChanged()
@@ -1297,6 +1300,11 @@ public final class SessionModel: Identifiable {
 
     private func updateObstruction() {
         let bottom = max(keyboardOverlap, deckOverlap)
+        let (picture, obstruction) = (uiState.shownPicture, uiState.shownObstruction)
+        if movesPicture, hasFirstFrame, phase == .connected, bottom != uiState.bottomObstruction {
+            // Starts over from wherever it is now.
+            uiState.pictureMotion = PictureMotion(picture: picture, obstruction: obstruction)
+        }
         if bottom != uiState.bottomObstruction {
             uiState.bottomObstruction = bottom
             placeDesktopForInputMode()
@@ -1315,9 +1323,41 @@ public final class SessionModel: Identifiable {
         pushGeometry()
     }
 
+    /// The view layer steps the picture's movements (``stepPicture(at:)``). Without it, or with Reduce
+    /// Motion on, the picture is in its new place at once.
+    public func setMovesPicture(_ moves: Bool) {
+        movesPicture = moves
+        if !moves { endPictureMotion() }
+    }
+
+    /// Moves the picture on to where it is at `time`, in seconds on a clock of the caller's. Called for
+    /// each frame of the screen while ``SessionUIState/pictureMotion`` is there.
+    public func stepPicture(at time: Double) {
+        guard var motion = uiState.pictureMotion else { return }
+        let start = motion.startTime ?? time
+        guard time - start < PictureMotion.duration else {
+            endPictureMotion()
+            return
+        }
+        motion.startTime = start
+        let done = PictureMotion.progress(after: time - start)
+        func between(_ from: Double, _ to: Double) -> Double { from + (to - from) * done }
+        let (from, to) = (motion.startPicture, uiState.viewport.contentFrame)
+        motion.picture = ViewRect(x: between(from.x, to.x), y: between(from.y, to.y), width: between(from.width, to.width), height: between(from.height, to.height))
+        motion.obstruction = between(motion.startObstruction, uiState.bottomObstruction)
+        uiState.pictureMotion = motion
+        pushGeometry()
+    }
+
+    private func endPictureMotion() {
+        guard uiState.pictureMotion != nil else { return }
+        uiState.pictureMotion = nil
+        pushGeometry()
+    }
+
     private func pushGeometry() {
         let viewport = uiState.viewport
-        let frame = viewport.contentFrame
+        let frame = uiState.shownPicture
         let display = selectedDisplay
         renderer.setGeometry(
             RenderGeometry(
@@ -1886,7 +1926,10 @@ public final class SessionModel: Identifiable {
                 if case .pointer(let pointer) = event, !pointer.buttons.isEmpty { pressed = true }
                 deliver(event)
             case .viewportChanged:
-                if onMonitor == nil { pushGeometry() }
+                if onMonitor == nil {
+                    uiState.pictureMotion = nil
+                    pushGeometry()
+                }
             case .pointerMoved: showLocalPointer()
             case .feedback(let feedback): onFeedback?(feedback)
             case .pointerPushedPastEdge(let position): pointerPushedPastEdge(to: position)

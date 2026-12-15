@@ -60,6 +60,34 @@ public enum DeckSurface: Sendable, Hashable {
     case keyboard
 }
 
+/// The picture making way for a keyboard, or taking its room back, along with the keyboard's own movement.
+public struct PictureMotion: Sendable, Hashable {
+    public internal(set) var picture: ViewRect
+    public internal(set) var obstruction: Double
+    let startPicture: ViewRect
+    let startObstruction: Double
+    /// When the first step was taken.
+    var startTime: Double?
+
+    /// How long it takes, in seconds, and how quickly: a spring that does not overshoot.
+    static let duration = 0.4
+    private static let frequency = 2 * Double.pi / 0.3
+
+    init(picture: ViewRect, obstruction: Double) {
+        self.picture = picture
+        self.obstruction = obstruction
+        startPicture = picture
+        startObstruction = obstruction
+    }
+
+    /// How much of the way is done after `time`, from 0 to 1.
+    static func progress(after time: Double) -> Double {
+        guard time < duration else { return 1 }
+        let x = frequency * max(0, time)
+        return 1 - (1 + x) * exp(-x)
+    }
+}
+
 /// Where the Mac keyboard sits over the remote display: at one side of the bottom edge, with a trackpad
 /// beside it, or all along it.
 public enum KeyboardPlacement: String, Sendable, Hashable, Codable, CaseIterable {
@@ -343,6 +371,12 @@ public final class SessionUIState {
     /// How far the keyboard or the deck reaches up from the bottom of the stage; the control strip
     /// stays above it.
     public internal(set) var bottomObstruction = 0.0
+    /// Where the picture is drawn, and what is over the stage's lower part, on their way to
+    /// ``viewport``'s place and ``bottomObstruction``: `nil` once there. Only what is drawn follows this;
+    /// touches count where the picture is going.
+    public internal(set) var pictureMotion: PictureMotion?
+    public var shownPicture: ViewRect { pictureMotion?.picture ?? viewport.contentFrame }
+    public var shownObstruction: Double { pictureMotion?.obstruction ?? bottomObstruction }
     public internal(set) var modifiers = ModifierLatch()
     public internal(set) var accessoryPage: AccessoryPage = .keys
     public internal(set) var isFilesPresented = false
