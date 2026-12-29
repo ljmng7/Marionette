@@ -815,6 +815,45 @@ final class SessionFlowTests: XCTestCase {
         XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “a”"))
     }
 
+    @MainActor
+    func testTurningSidewaysRestoresTheLandscapeKeyboard() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication.marionette(autoConnect: true, extra: [
+            "-input.defaultPanel", "deckKeyboard",
+            "-session.uprightKeyboard", "systemKeyboard",
+        ])
+        app.remoteDisplay.waitToExist()
+        try app.turnToLandscape()
+        let keyboard = app.keyboards.firstMatch
+        let macKeyboard = app.element("mac-keyboard")
+        let control = app.buttons["input-panel"]
+
+        app.showControls()
+        let hiddenValue = try XCTUnwrap(control.value as? String)
+        XCTAssertFalse(keyboard.exists)
+        XCTAssertFalse(macKeyboard.exists)
+
+        func turnUpright() {
+            XCUIDevice.shared.orientation = .portrait
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        }
+
+        turnUpright()
+        try app.turnToLandscape()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        app.showControls()
+        XCTAssertEqual(control.value as? String, hiddenValue)
+        XCTAssertFalse(macKeyboard.exists)
+
+        control.tap()
+        macKeyboard.waitToExist()
+        turnUpright()
+        try app.turnToLandscape()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        macKeyboard.waitToExist()
+    }
+
     /// Pinyin is composed here, over the system keyboard, and only the words chosen for it are typed at
     /// the Mac. Needs a simulator with the Pinyin keyboard.
     @MainActor

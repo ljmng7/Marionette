@@ -411,6 +411,8 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     // MARK: Software keyboard
 
     func setKeyboard(wanted: Bool, visible: Bool) {
+        guard let session else { return }
+        let visible = visible && session.uiState.isKeyboardRequested
         wantsKeyboardFocus = wanted
         if showsSoftwareKeyboard != visible {
             showsSoftwareKeyboard = visible
@@ -432,7 +434,8 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     /// Upright a keyboard is always up: the key that puts an iPad's away only makes it come back. When
     /// the app hides it, this view is still first responder; when another field has it, it is not hidden.
     private func restoreUprightKeyboard() {
-        guard surface == .stage, showsSoftwareKeyboard, session?.uiState.isDeckUpright == true, !isFirstResponder else { return }
+        guard surface == .stage, showsSoftwareKeyboard, let ui = session?.uiState,
+              ui.isDeckUpright, ui.isKeyboardRequested, !isFirstResponder else { return }
         updateFirstResponder()
     }
 

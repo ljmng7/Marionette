@@ -69,7 +69,8 @@ struct RemoteDisplayStage: View {
                     session: session,
                     surface: .stage,
                     takesKeyboard: session.phase == .connected && session.prompts.pending == nil && !session.uiState.isPasswordEntryPresented,
-                    showsKeyboard: session.uiState.isKeyboardRequested,
+                    // The stage can move to its new pane before the model hears about the turn.
+                    showsKeyboard: isDocked == session.uiState.isDeckUpright && session.uiState.isKeyboardRequested,
                     accessibilityLabel: String(localized: "Remote Display, \(session.selectedDisplay?.name ?? session.title)"),
                     reportsDiagnostics: launchOptions.reportsDiagnostics
                 )

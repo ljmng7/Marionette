@@ -240,7 +240,7 @@ public final class SessionModel: Identifiable {
     /// pane held meanwhile.
     @ObservationIgnored private var inputPanelBeforeDocking: InputPanel?
     /// What the keyboard control brings back when pressed with nothing showing: the last panel shown
-    /// in this session, or the one chosen in Settings.
+    /// in a session, or the one chosen in Settings.
     @ObservationIgnored private var lastShownPanel: InputPanel
 
     /// The panel on screen, or with nothing showing, the one the keyboard control would bring up:
@@ -318,7 +318,7 @@ public final class SessionModel: Identifiable {
         // The keyboard and the input deck push a fitted desktop up and make it smaller, rather than
         // cover its lower part.
         uiState.viewport.fitsClearOfObstructions = true
-        lastShownPanel = preferences.inputPanel == .hidden ? preferences.defaultInputPanel : preferences.inputPanel
+        lastShownPanel = preferences.lastInputKeyboard ?? preferences.defaultInputPanel
         inputPreferences = preferences
         let gestures = preferences.gestureConfiguration
         touchInterpreter = TouchInterpreter(configuration: gestures)
@@ -1187,7 +1187,7 @@ public final class SessionModel: Identifiable {
 
     /// What the keyboard control shows at the bottom of the screen. Kept for the next session.
     public func setInputPanel(_ panel: InputPanel) {
-        guard panel != uiState.inputPanel else { return }
+        guard !uiState.isDeckUpright, panel != uiState.inputPanel else { return }
         // Folded like a laptop the lower pane holds the trackpad or the Mac keyboard, nothing else.
         // Switching between those two is about that pane only: unfolded, what was there before
         // comes back, and what the keyboard control brings up is as it was. The next fold brings
@@ -1199,7 +1199,11 @@ public final class SessionModel: Identifiable {
         uiState.inputPanel = panel
         if panel != .hidden, !uiState.isDeckDocked { lastShownPanel = panel }
         if uiState.deckSurface == nil { setDeckOverlap(0) }
-        savePreferences(dockedInputPanel: uiState.isDeckDocked ? panel : nil)
+        if uiState.isDeckDocked {
+            savePreferences(dockedInputPanel: panel)
+        } else {
+            savePreferences(lastInputKeyboard: InputPanel.keyboards.contains(panel) ? panel : nil)
+        }
     }
 
     /// Where the Mac keyboard goes while it is over the remote display. Kept for the next session.
@@ -1212,6 +1216,7 @@ public final class SessionModel: Identifiable {
 
     /// The Mac keyboard at one of its places over the remote display: one choice in the keyboard control's menu.
     public func showMacKeyboard(at placement: KeyboardPlacement) {
+        guard !uiState.isDeckUpright else { return }
         setKeyboardPlacement(placement)
         setInputPanel(.deckKeyboard)
     }
@@ -2657,13 +2662,14 @@ public final class SessionModel: Identifiable {
     }
 
     /// - Parameter dockedInputPanel: A choice for the lower pane folded like a laptop made just now.
-    ///   Without one the stored choice is left as it is.
-    private func savePreferences(dockedInputPanel: InputPanel? = nil) {
+    /// - Parameter lastInputKeyboard: A keyboard just shown over the remote display.
+    private func savePreferences(dockedInputPanel: InputPanel? = nil, lastInputKeyboard: InputPanel? = nil) {
         // Start from what is stored, so settings changed elsewhere while this session was open are kept.
         var preferences = SessionPreferences(defaults: dependencies.defaults)
         preferences.inputMode = inputModeBeforeExternal ?? uiState.inputMode
         preferences.inputPanel = inputPanelBeforeDocking ?? uiState.inputPanel
         if let dockedInputPanel { preferences.dockedInputPanel = dockedInputPanel }
+        if let lastInputKeyboard { preferences.lastInputKeyboard = lastInputKeyboard }
         preferences.isFullScreen = uiState.isFullScreen
         // Docking folds the strip away by itself; what is kept is what the user chose.
         preferences.areControlsCollapsed = controlsCollapsedBeforeDocking ?? uiState.areControlsCollapsed

@@ -179,9 +179,14 @@ public enum DisplayEdge: String, Sendable, Hashable, Codable, CaseIterable {
 public struct SessionPreferences: Sendable, Hashable {
     public var inputMode: InputMode = .touch
     public var inputPanel: InputPanel = .hidden
-    /// What the keyboard control shows when pressed with nothing showing, until another is chosen
-    /// from its menu (Settings). Never ``InputPanel/hidden``.
-    public var defaultInputPanel: InputPanel = .systemKeyboard
+    /// The keyboard chosen in Settings, used until a session remembers a keyboard of its own.
+    public var defaultInputPanel: InputPanel = .systemKeyboard {
+        didSet {
+            if defaultInputPanel != oldValue { lastInputKeyboard = defaultInputPanel }
+        }
+    }
+    /// The last keyboard shown over the remote display, even if it was later hidden.
+    public var lastInputKeyboard: InputPanel?
     /// What the user last chose for the lower pane folded like a laptop: the trackpad or the Mac
     /// keyboard. `nil` until they switch it there; folding then picks from the panel shown unfolded.
     public var dockedInputPanel: InputPanel?
@@ -220,6 +225,7 @@ public struct SessionPreferences: Sendable, Hashable {
     private static let inputModeKey = "session.inputMode"
     private static let inputPanelKey = "session.inputPanel"
     private static let defaultInputPanelKey = "input.defaultPanel"
+    private static let lastInputKeyboardKey = "session.lastInputKeyboard"
     private static let dockedInputPanelKey = "session.dockedInputPanel"
     private static let fullScreenKey = "session.fullScreen"
     private static let controlsCollapsedKey = "session.controlsCollapsed"
@@ -240,6 +246,12 @@ public struct SessionPreferences: Sendable, Hashable {
         if let raw = defaults.string(forKey: Self.inputPanelKey), let panel = InputPanel(rawValue: raw), panel != .trackpad { inputPanel = panel }
         if let raw = defaults.string(forKey: Self.defaultInputPanelKey), let panel = InputPanel(rawValue: raw), InputPanel.keyboards.contains(panel) {
             defaultInputPanel = panel
+        }
+        if let raw = defaults.string(forKey: Self.lastInputKeyboardKey), let panel = InputPanel(rawValue: raw), InputPanel.keyboards.contains(panel) {
+            lastInputKeyboard = panel
+        } else if InputPanel.keyboards.contains(inputPanel) {
+            // Older versions only saved the panel that was visible at the time.
+            lastInputKeyboard = inputPanel
         }
         if let raw = defaults.string(forKey: Self.dockedInputPanelKey), let panel = InputPanel(rawValue: raw), panel.isAvailableDocked {
             dockedInputPanel = panel
@@ -271,6 +283,7 @@ public struct SessionPreferences: Sendable, Hashable {
         defaults.set(inputMode.rawValue, forKey: Self.inputModeKey)
         defaults.set(inputPanel.rawValue, forKey: Self.inputPanelKey)
         defaults.set(defaultInputPanel.rawValue, forKey: Self.defaultInputPanelKey)
+        defaults.set(lastInputKeyboard?.rawValue, forKey: Self.lastInputKeyboardKey)
         defaults.set(dockedInputPanel?.rawValue, forKey: Self.dockedInputPanelKey)
         defaults.set(isFullScreen, forKey: Self.fullScreenKey)
         defaults.set(areControlsCollapsed, forKey: Self.controlsCollapsedKey)

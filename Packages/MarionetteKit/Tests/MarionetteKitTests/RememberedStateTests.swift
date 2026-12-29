@@ -49,6 +49,20 @@ import Testing
     }
 
 
+    @Test func hidingTheKeyboardKeepsItsTypeAndPlacementForTheNextSession() throws {
+        let fixture = try Fixture()
+        let first = fixture.makeModel()
+        first.showMacKeyboard(at: .right)
+        first.toggleInputPanel()
+
+        let next = fixture.makeModel()
+        #expect(next.uiState.inputPanel == .hidden)
+        #expect(next.panelForKeyboardControl == .deckKeyboard)
+        next.toggleInputPanel()
+        #expect(next.uiState.inputPanel == .deckKeyboard)
+        #expect(next.uiState.keyboardPlacement == .right)
+    }
+
     @Test func theNextSessionStartsTheWayTheLastOneWasLeft() throws {
         let fixture = try Fixture()
         let first = fixture.makeModel()
