@@ -1282,6 +1282,92 @@ private func expected(width: Int, height: Int, generation: (Int, Int) -> Int = {
         #expect(encodings.first == Encoding.standardFull.map(\.rawValue))
         #expect(mac.configurations == [[VirtualDisplayMode(pixelWidth: 1600, pixelHeight: 1200, pointWidth: 800, pointHeight: 600)]])
         #expect(session.layout.displays.map(\.pixelSize) == [PixelSize(width: 1600, height: 1200)])
+        #expect(session.info.observedPhysicalDisplays == [VirtualDisplayRequest(pointSize: PixelSize(width: 800, height: 600), scale: 2)])
+        await session.disconnect()
+    }
+
+    @Test func rememberedDisplaysAreUsedWhenTheMacSendsNoPhysicalLayout() async throws {
+        var options = ScriptedMac.Options()
+        options.sendsLayout = false
+        let transport = ScriptedMacTransport(options: options, supportsDatagrams: true)
+        var backend = Self.backend
+        backend.sessionTiming.physicalLayoutGrace = .milliseconds(100)
+        let remembered = [VirtualDisplayRequest(pointSize: PixelSize(width: 1512, height: 982), scale: 2)]
+        var sessionOptions = SessionOptions(mode: .require(.highPerformance))
+        sessionOptions.displays = .physical(.all)
+        sessionOptions.fallbackVirtualDisplays = remembered
+        let session = try await backend.connect(ConnectionRequest(
+            options: sessionOptions, transport: transport, prompts: StaticPromptHandler(username: "tester", password: "s3cret")
+        ))
+        #expect(transport.latest.configurations == [[VirtualDisplayMode(pixelWidth: 3024, pixelHeight: 1964, pointWidth: 1512, pointHeight: 982)]])
+        #expect(session.layout.displays.map(\.pixelSize) == [PixelSize(width: 3024, height: 1964)])
+        #expect(session.info.observedPhysicalDisplays.isEmpty)
+        await session.disconnect()
+    }
+
+    @Test func rememberedDisplaysAreUsedWhenOnlyDynamicVirtualDisplaysAreReported() async throws {
+        var options = ScriptedMac.Options()
+        options.width = 1600
+        options.height = 1200
+        options.standardScreenFlags = [.main, .dynamicVirtual]
+        let transport = ScriptedMacTransport(options: options, supportsDatagrams: true)
+        let remembered = [VirtualDisplayRequest(pointSize: PixelSize(width: 1512, height: 982), scale: 2)]
+        var sessionOptions = SessionOptions(mode: .require(.highPerformance))
+        sessionOptions.displays = .physical(.all)
+        sessionOptions.fallbackVirtualDisplays = remembered
+        let session = try await Self.backend.connect(ConnectionRequest(
+            options: sessionOptions, transport: transport, prompts: StaticPromptHandler(username: "tester", password: "s3cret")
+        ))
+        #expect(transport.latest.configurations == [[VirtualDisplayMode(pixelWidth: 3024, pixelHeight: 1964, pointWidth: 1512, pointHeight: 982)]])
+        #expect(session.info.observedPhysicalDisplays.isEmpty)
+        await session.disconnect()
+    }
+
+    @Test func probedPhysicalDisplaysOverrideRememberedFallback() async throws {
+        var options = ScriptedMac.Options()
+        options.width = 1600
+        options.height = 1200
+        let transport = ScriptedMacTransport(options: options, supportsDatagrams: true)
+        var sessionOptions = SessionOptions(mode: .require(.highPerformance))
+        sessionOptions.displays = .physical(.all)
+        sessionOptions.fallbackVirtualDisplays = [VirtualDisplayRequest(pointSize: PixelSize(width: 1512, height: 982), scale: 2)]
+        let session = try await Self.backend.connect(ConnectionRequest(
+            options: sessionOptions, transport: transport, prompts: StaticPromptHandler(username: "tester", password: "s3cret")
+        ))
+        #expect(transport.latest.configurations == [[VirtualDisplayMode(pixelWidth: 1600, pixelHeight: 1200, pointWidth: 800, pointHeight: 600)]])
+        #expect(session.info.observedPhysicalDisplays == [VirtualDisplayRequest(pointSize: PixelSize(width: 800, height: 600), scale: 2)])
+        await session.disconnect()
+    }
+
+    @Test func unansweredProbedConfigurationIsNotReportedAsObserved() async throws {
+        var options = ScriptedMac.Options()
+        options.width = 1600
+        options.height = 1200
+        options.highPerformance.unansweredConfigurations = [0]
+        let transport = ScriptedMacTransport(options: options, supportsDatagrams: true)
+        var backend = Self.backend
+        backend.sessionTiming.firstDisplayConfigurationTimeout = .milliseconds(400)
+        var sessionOptions = SessionOptions(mode: .require(.highPerformance))
+        sessionOptions.displays = .physical(.all)
+        let session = try await backend.connect(ConnectionRequest(
+            options: sessionOptions, transport: transport, prompts: StaticPromptHandler(username: "tester", password: "s3cret")
+        ))
+        #expect(transport.latest.configurations == [[VirtualDisplayMode(pixelWidth: 1600, pixelHeight: 1200, pointWidth: 800, pointHeight: 600)], [.opening]])
+        #expect(session.info.observedPhysicalDisplays.isEmpty)
+        await session.disconnect()
+    }
+
+    @Test func standardModeReportsObservedPhysicalDisplays() async throws {
+        var options = ScriptedMac.Options()
+        options.width = 1600
+        options.height = 1200
+        let transport = ScriptedMacTransport(options: options, supportsDatagrams: true)
+        var sessionOptions = SessionOptions(mode: .require(.standard))
+        sessionOptions.displays = .physical(.all)
+        let session = try await Self.backend.connect(ConnectionRequest(
+            options: sessionOptions, transport: transport, prompts: StaticPromptHandler(username: "tester", password: "s3cret")
+        ))
+        #expect(session.info.observedPhysicalDisplays == [VirtualDisplayRequest(pointSize: PixelSize(width: 800, height: 600), scale: 2)])
         await session.disconnect()
     }
 

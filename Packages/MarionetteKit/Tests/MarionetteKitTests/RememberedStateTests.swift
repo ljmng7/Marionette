@@ -308,4 +308,54 @@ import Testing
         #expect(!ComputerConfiguration(host: "demo.local").isDemoAddress)
         #expect(!ComputerConfiguration.demo.isDemoAddress)
     }
+
+    @Test func observedPhysicalDisplaysAreRememberedUntilReplacedByAnotherObservation() async throws {
+        let laptop = [VirtualDisplayRequest(pointSize: PixelSize(width: 1512, height: 982), scale: 2)]
+        let external = [VirtualDisplayRequest(pointSize: PixelSize(width: 1728, height: 1117), scale: 1)]
+
+        var firstProbe = fastScenario()
+        firstProbe.observedPhysicalDisplays = laptop
+        let failedProbe = fastScenario()
+        var secondProbe = fastScenario()
+        secondProbe.observedPhysicalDisplays = external
+
+        var fixture = try Fixture([firstProbe, failedProbe, failedProbe, secondProbe, failedProbe, failedProbe, failedProbe])
+        fixture.computer.display = .remoteDisplays
+
+        // First connection: nothing remembered yet; probe succeeds and caches `laptop`.
+        let first = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[0].connectOptions.fallbackVirtualDisplays.isEmpty)
+        first.disconnect()
+
+        // Second connection: probe fails; cached `laptop` is passed and kept.
+        let second = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[1].connectOptions.fallbackVirtualDisplays == laptop)
+        second.disconnect()
+
+        // Third connection: probe fails again; failed probe did not replace `laptop`.
+        let third = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[2].connectOptions.fallbackVirtualDisplays == laptop)
+        third.disconnect()
+
+        // Fourth connection: probe succeeds with `external`, replacing `laptop`.
+        let fourth = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[3].connectOptions.fallbackVirtualDisplays == laptop)
+        fourth.disconnect()
+
+        // Fifth connection: probe fails; now uses `external`.
+        let fifth = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[4].connectOptions.fallbackVirtualDisplays == external)
+        fifth.disconnect()
+
+        // Fit This Device does not send or overwrite the physical-display cache.
+        fixture.computer.display = .fitToDevice
+        let fitted = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[5].connectOptions.fallbackVirtualDisplays.isEmpty)
+        fitted.disconnect()
+
+        fixture.computer.display = .remoteDisplays
+        let afterFitted = try await fixture.connectedModel()
+        #expect(fixture.backend.sessions[6].connectOptions.fallbackVirtualDisplays == external)
+        afterFitted.disconnect()
+    }
 }

@@ -120,6 +120,10 @@ public struct SimulationScenario: Sendable {
     /// Whether the login proves the server's identity (``SessionInfo/isServerAuthenticated``), as
     /// Apple's SRP login does. A server without it refuses a request that requires it.
     public var provesServerIdentity = false
+    /// Physical displays the simulated machine reports when observed while connecting
+    /// (``SessionInfo/observedPhysicalDisplays``). Empty simulates a machine whose physical
+    /// displays were not observed.
+    public var observedPhysicalDisplays: [VirtualDisplayRequest] = []
 
     public init() {}
 
