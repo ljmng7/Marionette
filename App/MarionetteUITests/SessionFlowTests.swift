@@ -854,6 +854,17 @@ final class SessionFlowTests: XCTestCase {
         macKeyboard.waitToExist()
     }
 
+    @MainActor
+    func testTheMacKeyboardAcceptsRapidRepeatedTaps() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication.marionette(autoConnect: true, extra: ["-session.uprightKeyboard", "deckKeyboard"])
+        let a = app.element("mac-key-a").waitToExist()
+        let s = app.element("mac-key-s").waitToExist()
+        a.doubleTap()
+        s.tap()
+        XCTAssertTrue(app.waitForRemoteDisplay(containing: "“aas”"))
+    }
+
     /// Pinyin is composed here, over the system keyboard, and only the words chosen for it are typed at
     /// the Mac. Needs a simulator with the Pinyin keyboard.
     @MainActor

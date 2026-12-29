@@ -151,6 +151,7 @@ private struct KeyShape: Shape {
 /// One key of the Magic Keyboard: a black cap with a soft top edge, raised off the tray by a thin
 /// shadow, that sinks when pressed. The deck reads the touches, so the cap only draws them.
 private struct MagicKeyCap<Label: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var isPressed: Bool
     var shape: KeyShape
     /// Too small a key for the usual room around its legend.
@@ -184,6 +185,8 @@ private struct MagicKeyCap<Label: View>: View {
                         .padding(4)
                 }
             }
+            .scaleEffect(isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion || isPressed ? nil : .easeOut(duration: 0.09), value: isPressed)
             .contentShape(.rect)
             .accessibilityElement()
             .accessibilityLabel(accessibilityName)
@@ -196,7 +199,7 @@ private struct MagicKeyCap<Label: View>: View {
     }
 
     private var capColor: Color {
-        if isLatched { return Color(white: 0.30) }
+        if isLatched { return Color(white: isPressed ? 0.38 : 0.30) }
         return Color(white: isPressed ? 0.26 : 0.13)
     }
 }

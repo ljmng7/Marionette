@@ -223,12 +223,22 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
         #expect(keys(send(&deck, sample(.ended, on("d"), at: 0.25, finger: 3))) == ["down d", "up d"])
     }
 
-    @Test func keysTouchedAtOnceGoDownInOrderWhenAFingerLifts() {
+    @Test(arguments: [0.0, 12.0])
+    func keysTouchedAtOnceGoDownInOrderWhenAFingerLifts(drift: Double) {
         var deck = recognizer()
         _ = send(&deck, sample(.began, on("a"), at: 0, finger: 1))
         #expect(send(&deck, sample(.began, on("s"), at: 0.03, finger: 2)).isEmpty, "they may be about to scroll")
-        #expect(keys(send(&deck, sample(.ended, on("s"), at: 0.08, finger: 2))) == ["down a", "down s", "up s"])
-        #expect(keys(send(&deck, sample(.ended, on("a"), at: 0.1, finger: 1))) == ["up a"])
+        #expect(send(&deck, sample(.moved, on("a", dx: drift), at: 0.06, finger: 1)).isEmpty)
+        #expect(keys(send(&deck, sample(.ended, on("s"), at: 0.08, finger: 2))) == ["down a", "up a", "down s", "up s"])
+        #expect(send(&deck, sample(.ended, on("a", dx: drift), at: 0.1, finger: 1)).isEmpty)
+    }
+
+    @Test func overlappingTapsOnTheSameKeyAreBothSent() {
+        var deck = recognizer()
+        _ = send(&deck, sample(.began, on("a"), at: 0, finger: 1))
+        #expect(send(&deck, sample(.began, on("a"), at: 0.03, finger: 2)).isEmpty)
+        #expect(keys(send(&deck, sample(.ended, on("a"), at: 0.08, finger: 2))) == ["down a", "up a", "down a", "up a"])
+        #expect(send(&deck, sample(.ended, on("a"), at: 0.1, finger: 1)).isEmpty)
     }
 
     /// The price of sending it early is one letter, not a scroll that does not come or a key that repeats.
@@ -585,6 +595,30 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
         let keys = session.receivedInput.compactMap(\.key)
         #expect(keys.map(\.key) == [.a, .a] && keys.map(\.phase) == [.down, .up])
         #expect(model.uiState.pointer == before)
+        model.disconnect()
+    }
+
+    @Test func overlappingTapsOnOneKeyBothFeelAndTypeLikeTaps() async throws {
+        let fixture = try Fixture()
+        let (model, layout) = try await keyboardUp(fixture)
+        let session = fixture.backend.sessions[0]
+        let a = try #require(layout.keyFrames.first { $0.key.id == "a" }).frame.center
+        var feedback: [InteractionEffect.Feedback] = []
+        model.onFeedback = { feedback.append($0) }
+        var time = 1.0
+
+        touch(model, .began, a, &time, finger: 1)
+        touch(model, .began, a, &time, finger: 2)
+        #expect(feedback == [.keyPress(.character), .keyPress(.character)])
+        #expect(model.uiState.deckPressedKeys == ["a"])
+        touch(model, .ended, a, &time, finger: 2)
+        touch(model, .ended, a, &time, finger: 1)
+
+        try await waitUntil { session.receivedInput.compactMap(\.key).count >= 4 }
+        let keys = session.receivedInput.compactMap(\.key)
+        #expect(keys.map(\.key) == [.a, .a, .a, .a])
+        #expect(keys.map(\.phase) == [.down, .up, .down, .up])
+        #expect(model.uiState.deckPressedKeys.isEmpty)
         model.disconnect()
     }
 

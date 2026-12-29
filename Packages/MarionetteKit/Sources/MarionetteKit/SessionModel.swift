@@ -1845,6 +1845,10 @@ public final class SessionModel: Identifiable {
             // full keyboard, and what follows at its own time.
             if samples.contains(where: { $0.phase == .began }) { holdDeckFunctionKey() }
             let effects = deckTouches.admit(samples, tapSlop: inputPreferences.gestureConfiguration.tapSlop, hitTested: hitTested)
+            // Each finger gets feedback as it lands, including a second tap on a cap still drawn down.
+            for sample in samples where sample.phase == .began {
+                if let key = deckTouches.pressedKey(for: sample.id) { onFeedback?(.keyPress(.init(key.key))) }
+            }
             apply(effects)
             makeRoomForDeckTouches()
             return
@@ -1892,9 +1896,6 @@ public final class SessionModel: Identifiable {
         }
         if uiState.deckTrackpadGrowth != deckTouches.growth { uiState.deckTrackpadGrowth = deckTouches.growth }
         if uiState.deckPressedKeys != deckTouches.pressedKeys {
-            // Felt as the finger lands, like the system keyboard's, not once the key is known to be meant.
-            let landed = deckTouches.pressedKeys.subtracting(uiState.deckPressedKeys)
-            for placed in deckTouches.keyFrames where landed.contains(placed.key.id) { onFeedback?(.keyPress(.init(placed.key.key))) }
             uiState.deckPressedKeys = deckTouches.pressedKeys
         }
         scheduleTimer()

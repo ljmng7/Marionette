@@ -68,7 +68,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
         case held(MacKeyboardLayout.Key)
         /// A modifier whose tap was sent because a key touched after it was.
         case tappedModifier(MacKeyboardLayout.Key)
-        /// A key that was sent, down and up, because the next one was touched.
+        /// A key that was sent, down and up, because another tap followed it.
         case typed(MacKeyboardLayout.Key)
     }
 
@@ -84,6 +84,13 @@ struct DeckTouchRecognizer: Sendable, Hashable {
 
         var isPendingModifier: Bool {
             if case .pending(let key?) = role { DeckTouchRecognizer.isModifier(key) } else { false }
+        }
+
+        var pressedKey: MacKeyboardLayout.Key? {
+            switch role {
+            case .pending(let key?), .held(let key), .tappedModifier(let key), .typed(let key): key
+            default: nil
+            }
         }
     }
 
@@ -109,6 +116,10 @@ struct DeckTouchRecognizer: Sendable, Hashable {
     static let approachDistance = 12.0
 
     var isTracking: Bool { !fingers.isEmpty }
+
+    func pressedKey(for finger: Int) -> MacKeyboardLayout.Key? {
+        fingers[finger]?.pressedKey
+    }
 
     /// A trackpad finger has slid down to `edge`, where something under the deck stops the trackpad.
     func reaches(bottomEdge edge: Double) -> Bool {
@@ -185,7 +196,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
                         effects += sendKeys(touchedBefore: finger.order)
                         effects.append(.modifierTapped(key))
                     } else if !finger.hasTravelled || sample.timestamp - finger.startTime < Self.holdDelay {
-                        effects += sendKeys(touchedBefore: finger.order)
+                        effects += sendKeys(touchedBefore: finger.order, confirmedTapAt: sample.timestamp)
                         effects += [.keyDown(key), .keyUp(key)]
                     }
                 case .held(let key):
@@ -271,15 +282,18 @@ struct DeckTouchRecognizer: Sendable, Hashable {
         return fingers.values.contains { $0.role == .trackpad && $0.hasTravelled && distance(from: $0.last, to: keys) <= 0 }
     }
 
-    /// Sends every key whose finger went down before `order` and is still waiting: as a hold, or a
-    /// modifier's tap. A finger that has moved is not holding its key, and sends nothing.
-    private mutating func sendKeys(touchedBefore order: Int) -> [Effect] {
+    /// Sends keys that are still waiting ahead of `order`. If a later key was tapped, short
+    /// overlapping presses are taps too, even when the earlier finger is still down.
+    private mutating func sendKeys(touchedBefore order: Int, confirmedTapAt time: Double? = nil) -> [Effect] {
         var effects: [Effect] = []
         for (id, finger) in fingers.sorted(by: { $0.value.order < $1.value.order }) where finger.order < order {
             guard case .pending(let key?) = finger.role else { continue }
             if Self.isModifier(key) {
                 fingers[id]?.role = .tappedModifier(key)
                 effects.append(.modifierTapped(key))
+            } else if let time, time - finger.startTime < Self.holdDelay, !finger.hasTravelled || self.key(at: finger.last) == key {
+                fingers[id]?.role = .typed(key)
+                effects += [.keyDown(key), .keyUp(key)]
             } else if !finger.hasTravelled {
                 fingers[id]?.role = .held(key)
                 effects.append(.keyDown(key))
@@ -328,12 +342,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
     }
 
     private mutating func updateAppearance() {
-        pressedKeys = Set(fingers.values.compactMap { finger -> String? in
-            switch finger.role {
-            case .pending(let key?), .held(let key), .tappedModifier(let key), .typed(let key): key.id
-            default: nil
-            }
-        })
+        pressedKeys = Set(fingers.values.compactMap { $0.pressedKey?.id })
         if hasGrown {
             growth = 1
             return
