@@ -218,6 +218,8 @@ public final class SessionModel: Identifiable {
     @ObservationIgnored private var allowsUnverifiedIdentity = false
     /// The app is in the background: nothing is drawn, and nothing dials.
     @ObservationIgnored public private(set) var isInBackground = false
+    /// When the app last left the foreground.
+    @ObservationIgnored private var enteredBackgroundAt: Date?
     /// The app is active (not behind Control Center, the app switcher or the lock screen).
     @ObservationIgnored private var isActive = true
     /// The pane changed while the app was not active; it is looked at again on return.
@@ -961,6 +963,7 @@ public final class SessionModel: Identifiable {
     }
 
     public func sceneDidEnterBackground() {
+        if !isInBackground { enteredBackgroundAt = dependencies.clock.now }
         isInBackground = true
         // Whoever has the device next must pass Face ID again before protected secrets are used.
         prompts.lockProtectedSecrets()
@@ -982,13 +985,20 @@ public final class SessionModel: Identifiable {
     }
 
     /// Back from the background. A connection that ended meanwhile is dialled again at once, and
-    /// so is one that turns out not to have survived (within ``foregroundRedialWindow``).
+    /// so is one that turns out not to have survived (within ``foregroundRedialWindow``). After
+    /// ``reconnectLimit`` a connection that has ended is not dialled again: the person is asked.
+    /// A session that is still up is left running.
     public func sceneWillEnterForeground() {
         let wasInBackground = isInBackground
         isInBackground = false
         clipboard.setActive(true)
         if let session { setSuspended(false, session) }
         guard wasInBackground else { return }
+        if let since = enteredBackgroundAt, dependencies.clock.now.timeIntervalSince(since) >= Self.reconnectLimit,
+           session == nil || phase != .connected {
+            endAfterLongAbsence()
+            return
+        }
         foregroundRedialUntil = dependencies.clock.uptime + Self.foregroundRedialWindow
         if let attemptsUsed = heldReconnect {
             heldReconnect = nil
@@ -996,6 +1006,30 @@ public final class SessionModel: Identifiable {
             beginConnecting(reconnectAttempt: attemptsUsed)
         }
     }
+
+    /// The picture stays, with a way to connect again. Used when the connection ended while the
+    /// app was away for longer than ``reconnectLimit``.
+    private func endAfterLongAbsence() {
+        guard hasConnected else { return }
+        let session = session
+        releaseAllInput(notifyingRemote: false)
+        connectTask?.cancel()
+        connectTask = nil
+        attempt += 1
+        heldReconnect = nil
+        prompts.cancelPending()
+        if session != nil { tearDownSession() }
+        let ssh = takeTunnel()
+        phase = .ended(.userInitiated)
+        Task {
+            await session?.disconnect()
+            await ssh?.close()
+        }
+    }
+
+    /// How long the app may have been away, in seconds, and still reconnect by itself on return
+    /// when the connection ended meanwhile.
+    static let reconnectLimit = 30.0 * 60
 
     /// How long after returning to the foreground a dropped connection is dialled again at once.
     static let foregroundRedialWindow = 3.0

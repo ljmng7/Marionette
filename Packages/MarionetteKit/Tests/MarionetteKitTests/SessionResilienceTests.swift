@@ -40,7 +40,7 @@ import Testing
         model.disconnect()
     }
 
-    /// The card that says the session is reconnecting, and its Disconnect button, would be under the keys.
+    /// The card that says the session is reconnecting, and its Cancel button, would be under the keys.
     @Test func theDeckStandsAsideWhileTheSessionReconnects() async throws {
         var stuck = fastScenario()
         stuck.phaseDelay = .seconds(600)
@@ -171,6 +171,53 @@ import Testing
         try await waitUntil { model.phase == .connected }
         #expect(fixture.backend.attempts == 2)
         model.disconnect()
+    }
+
+    /// A connection that ended while the app was away for half an hour is not dialled again.
+    @Test func afterALongTimeAwayAnEndedSessionDoesNotReconnectByItself() async throws {
+        var fixture = try Fixture([fastScenario(), fastScenario()])
+        let clock = AdjustableClock()
+        fixture.clock = clock
+        let model = try await fixture.connectedModel()
+        toBackground(model)
+        await model.backgroundTimeExpired()
+        clock.advance(by: SessionModel.reconnectLimit + 1)
+        toForeground(model)
+        #expect(model.phase == .ended(.userInitiated))
+        try await waitUntil { fixture.backend.sessions[0].state == .disconnected(.userInitiated) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(fixture.backend.attempts == 1)
+        model.reconnect()
+        try await waitUntil { model.phase == .connected }
+        model.disconnect()
+    }
+
+    /// The app kept the session running in the background, so a long absence leaves it connected.
+    @Test func afterALongTimeAwayASessionThatIsStillUpStaysConnected() async throws {
+        var fixture = try Fixture([fastScenario()])
+        let clock = AdjustableClock()
+        fixture.clock = clock
+        let model = try await fixture.connectedModel()
+        toBackground(model)
+        clock.advance(by: SessionModel.reconnectLimit + 1)
+        toForeground(model)
+        #expect(model.phase == .connected)
+        #expect(fixture.backend.attempts == 1)
+        #expect(!fixture.backend.sessions[0].state.isDisconnected)
+        model.disconnect()
+    }
+
+    @Test func aReconnectOnReturnCanBeCancelled() async throws {
+        var slow = fastScenario()
+        slow.phaseDelay = .seconds(10)
+        let fixture = try Fixture([fastScenario(), slow])
+        let model = try await fixture.connectedModel()
+        toBackground(model)
+        await model.backgroundTimeExpired()
+        toForeground(model)
+        #expect(model.phase == .reconnecting(attempt: 1))
+        model.disconnect()
+        #expect(model.phase == .closed)
     }
 
     @Test func drawingStopsTheMomentTheAppResignsActive() async throws {
