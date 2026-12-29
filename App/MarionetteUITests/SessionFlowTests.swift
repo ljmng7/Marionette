@@ -980,4 +980,55 @@ final class SessionFlowTests: XCTestCase {
         app.element("mac-key-s").tap()
         XCTAssertTrue(app.waitForRemoteDisplay(containing: "typed “as”"))
     }
+
+    /// Multitasking on iPad notifies every visible app about another app's keyboard and may not
+    /// notify when that app leaves; returning from another app that used the system keyboard, and
+    /// rotating afterwards, must leave the stage unobstructed.
+    @MainActor
+    func testAnotherAppsSystemKeyboardDoesNotObstructTheStage() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("multi-app keyboard notifications: iPad only") }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication.marionette(autoConnect: true, extra: ["-input.defaultPanel", "deckKeyboard"])
+        app.remoteDisplay.waitToExist()
+        try app.turnToLandscape()
+
+        let strip = app.buttons["expand-controls"].waitToExist()
+        let initialStripMidY = strip.frame.midY
+        XCTAssertFalse(app.element("deck-trackpad").exists)
+
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.activate()
+        defer { safari.terminate() }
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10))
+        let address = safari.textFields["Address"].firstMatch
+        let capsule = safari.buttons["TabBarItemTitle"].firstMatch
+        let search = safari.searchFields.firstMatch
+        if capsule.waitForExistence(timeout: 5) {
+            capsule.tap()
+        } else if address.waitForExistence(timeout: 3) {
+            address.tap()
+        } else if search.waitForExistence(timeout: 3) {
+            search.tap()
+        } else {
+            safari.textFields.firstMatch.waitToExist(5).tap()
+        }
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(
+            safari.keyboards.firstMatch.waitForExistence(timeout: 8) || springboard.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Safari should bring up the system keyboard"
+        )
+
+        app.activate()
+        app.remoteDisplay.waitToExist()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.element("deck-trackpad").exists, "another app's keyboard should not show the stage's trackpad surround")
+        XCTAssertEqual(strip.frame.midY, initialStripMidY, accuracy: 8, "the control strip should stay centred")
+
+        XCUIDevice.shared.orientation = .portrait
+        app.element("mac-keyboard").waitToExist()
+        try app.turnToLandscape()
+        XCTAssertFalse(app.element("deck-trackpad").exists, "rotating back should not leave a phantom keyboard obstruction")
+        XCTAssertEqual(strip.frame.midY, initialStripMidY, accuracy: 8, "the control strip should stay centred after rotating")
+    }
 }

@@ -126,6 +126,7 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
             center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
             center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+            center.addObserver(self, selector: #selector(keyboardFrameChanged(_:)), name: UIResponder.keyboardDidHideNotification, object: nil)
             center.addObserver(self, selector: #selector(stageLeft(_:)), name: Self.stageLeft, object: nil)
             installPointerSupport()
             let fileDrops = FileDropHandler(view: self)
@@ -419,11 +420,16 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
             if !visible { forgetDocument() }
             if isFirstResponder { reloadInputViews() }
         }
+        if surface == .stage, !session.uiState.isKeyboardRequested, !session.uiState.isPasswordEntryPresented {
+            isKeyboardHidden = true
+            measuredTops = []
+            session.setKeyboardOverlap(0)
+        }
         updateFirstResponder()
     }
 
     private func updateFirstResponder() {
-        guard window != nil else { return }
+        guard window != nil, session != nil else { return }
         if wantsKeyboardFocus, !isFirstResponder {
             becomeFirstResponder()
         } else if !wantsKeyboardFocus, isFirstResponder {
@@ -530,13 +536,32 @@ final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDelegate {
     private var measuredTops: [(keyboard: CGRect, top: CGFloat)] = []
 
     @objc private func keyboardFrameChanged(_ notification: Notification) {
-        guard let window, let end = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        guard let window, let ui = session?.uiState,
+              let end = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        else { return }
+        // Multitasking on iPad notifies every visible app about another app's keyboard, and may
+        // not notify when that app leaves; only this app's own keyboard moves the stage.
+        if notification.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool == false { return }
+        // With `emptyInputView` as `inputView`, UIKit still reports a non-zero keyboard frame on
+        // rotation or after another app used the keyboard, even though nothing is on screen.
+        guard ui.isKeyboardRequested || ui.isPasswordEntryPresented else {
+            isKeyboardHidden = true
+            measuredTops = []
+            session?.setKeyboardOverlap(0)
+            return
+        }
+        // During a rotation two stages can be in the window at once; only the one showing the
+        // requested keyboard (or the stage under the password field) reports its overlap.
+        guard showsSoftwareKeyboard || ui.isPasswordEntryPresented else { return }
         let hidden = notification.name == UIResponder.keyboardWillHideNotification
+            || notification.name == UIResponder.keyboardDidHideNotification
         let keyboard = convert(end, from: window.screen.coordinateSpace)
         // Turning the device with the keyboard up, the system says that it goes, and then once more that
         // its bar is there.
         if notification.name != UIResponder.keyboardDidChangeFrameNotification { isKeyboardHidden = hidden }
-        guard !isKeyboardHidden, keyboard.height > 0 else {
+        guard !isKeyboardHidden, !keyboard.isEmpty,
+              keyboard.maxX > bounds.minX, keyboard.minX < bounds.maxX, keyboard.maxY > bounds.minY
+        else {
             measuredTops = []
             session?.setKeyboardOverlap(0)
             if hidden { DispatchQueue.main.async { [weak self] in self?.restoreUprightKeyboard() } }
