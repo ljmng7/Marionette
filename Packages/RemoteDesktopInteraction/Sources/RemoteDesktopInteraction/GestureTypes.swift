@@ -20,12 +20,15 @@ public struct TouchSample: Sendable, Hashable {
     /// Seconds on a monotonic clock. The same clock must be used for
     /// ``GestureInterpreter/advance(to:context:)``.
     public var timestamp: Double
+    /// Contact radius in view points, or 0 when the platform does not report one.
+    public var majorRadius: Double
 
-    public init(id: Int, phase: Phase, location: ViewPoint, timestamp: Double) {
+    public init(id: Int, phase: Phase, location: ViewPoint, timestamp: Double, majorRadius: Double = 0) {
         self.id = id
         self.phase = phase
         self.location = location
         self.timestamp = timestamp
+        self.majorRadius = majorRadius
     }
 }
 

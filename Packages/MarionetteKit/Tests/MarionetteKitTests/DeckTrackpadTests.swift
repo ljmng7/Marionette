@@ -673,4 +673,40 @@ private func cell(of layout: DeckLayout) -> (width: Double, height: Double) {
         #expect(model.deckTrackpadClaims(layout.keys.center), "the deck shows the trackpad alone")
         model.disconnect()
     }
+
+    @Test func trackpadTouchesDriveTheDotFieldWhileTypingKeysDoesNot() async throws {
+        let fixture = try Fixture()
+        let (model, layout) = try await keyboardUp(fixture)
+        let keyA = try #require(layout.keyFrames.first { $0.key.id == "a" }?.frame)
+        var time = 1.0
+
+        // Typing a key leaves the dot field untouched.
+        touch(model, .began, keyA.center, &time)
+        touch(model, .ended, keyA.center, &time)
+        #expect(model.trackpadRenderer.field.fingers.isEmpty)
+        #expect(model.trackpadRenderer.field.ripples.isEmpty)
+
+        // Tapping the trackpad lights the field and spawns a tap ripple on lift.
+        let band = layout.trackpadRegions[0]
+        touch(model, .began, band.center, &time)
+        #expect(model.trackpadRenderer.field.fingers.count == 1)
+        touch(model, .ended, band.center, &time)
+        #expect(model.trackpadRenderer.field.fingers.isEmpty)
+        #expect(model.trackpadRenderer.field.ripples.count == 1)
+
+        // Sliding across keys grows the trackpad and hands the finger to the dot field.
+        var point = keyA.center
+        touch(model, .began, point, &time)
+        for _ in 0..<12 {
+            point.x += 8
+            touch(model, .moved, point, &time)
+        }
+        #expect(model.uiState.deckTrackpadGrowth == 1)
+        #expect(model.trackpadRenderer.field.fingers.count == 1)
+
+        // Cancelling gestures releases active fingers from the dot field too.
+        model.cancelGestures()
+        #expect(model.trackpadRenderer.field.fingers.isEmpty)
+        model.disconnect()
+    }
 }

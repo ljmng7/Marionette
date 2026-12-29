@@ -3,7 +3,9 @@
 
 import RemoteDesktopCore
 import RemoteDesktopInteraction
+import RemoteDesktopRender
 import SwiftUI
+import UIKit
 import MarionetteKit
 
 /// The lower pane of a session: a trackpad, with or without the Mac keyboard on it.
@@ -185,7 +187,6 @@ private struct DeckSurfaceView: View {
     /// The screen, in the layout's coordinates, when the deck reaches its bottom edge.
     var screen: CGRect?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var glow = TrackpadGlow()
 
     private var isOverStage: Bool { layout.isOverStage }
 
@@ -197,7 +198,15 @@ private struct DeckSurfaceView: View {
             let trackpad = showsKeys || isOverStage ? layout.trackpadRegions : [whole]
             let inner = isOverStage ? screen?.insetBy(dx: DeckLayout.margin, dy: DeckLayout.margin) : screen
             ZStack(alignment: .topLeading) {
-                TrackpadSurface(regions: trackpad, glow: glow, screen: isOverStage || !showsKeys ? inner : nil)
+                TrackpadSurface(
+                    renderer: session.trackpadRenderer,
+                    regions: trackpad,
+                    grownRegions: showsKeys ? layout.grownTrackpadRegions : nil,
+                    growth: showsKeys ? growth : 0,
+                    screen: isOverStage || !showsKeys ? inner : nil,
+                    grownScreen: inner,
+                    gridInset: isOverStage ? DeckLayout.margin : 0
+                )
                 if showsKeys {
                     // Faded out, the keys stay: one that is held when the trackpad grows over it is
                     // let go by its own finger. The deck's capture view reads all touches on them.
@@ -206,9 +215,6 @@ private struct DeckSurfaceView: View {
                         .opacity(1 - growth)
                         .accessibilityHidden(growth >= 1)
                         .transition(.opacity)
-                    if growth > 0 {
-                        TrackpadSurface(regions: layout.grownTrackpadRegions, glow: glow, screen: inner).opacity(growth)
-                    }
                 }
                 InputCapture(
                     session: session,
@@ -218,10 +224,7 @@ private struct DeckSurfaceView: View {
                     deckLayout: layout,
                     deckShowsKeys: showsKeys,
                     deckLeavesPointer: leavesPointer,
-                    trackpadFrames: trackpad.map(CGRect.init),
-                    onDeckTouches: { [glow] samples in
-                        glow.track(samples, startingIn: trackpad.map(CGRect.init))
-                    }
+                    trackpadFrames: trackpad.map(CGRect.init)
                 )
                 // Upright, the control strip is a row in the trackpad's top right corner, off the picture.
                 if isUpright, let top = trackpad.first, !session.uiState.isPasswordEntryPresented {
@@ -251,70 +254,173 @@ private extension View {
     }
 }
 
-/// The look of a trackpad on the deck, whatever its shape: regions that touch are drawn as one surface.
-/// Touches are the deck's ``InputCapture``'s, which lies over all of it; what it declines goes to the
-/// keys, never to this.
+/// The look of a trackpad on the deck, whatever its shape: regions that touch are drawn as one
+/// dark surface with a Metal-rendered grid of spring-coupled dots that push, glow in colour and
+/// ripple on tap. Touches are the deck's ``InputCapture``'s, which lies over all of it; what it
+/// declines goes to the keys, never to this.
 private struct TrackpadSurface: View {
-    /// In the deck's coordinates, as the glow's fingers are.
+    let renderer: TrackpadRenderer
+    /// The resting trackpad regions, in the deck's coordinates.
     var regions: [ViewRect]
-    var glow: TrackpadGlow
-    /// The screen less the deck's margin, when the trackpad reaches its corners.
+    /// The trackpad once grown over the Mac keyboard, when keys are shown.
+    var grownRegions: [ViewRect]?
+    /// How far the trackpad has grown over the keys, from 0 to 1.
+    var growth = 0.0
+    /// The screen less the deck's margin, when the resting trackpad reaches its corners.
     var screen: CGRect?
+    /// The screen less the deck's margin, when the grown trackpad reaches its corners.
+    var grownScreen: CGRect?
+    /// Distance from the deck's bounds to the outer edge of the trackpad's dot grid.
+    var gridInset: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Deep charcoal so the resting dot grid and glowing touch field read clearly against the
+    /// black tray and black key caps.
+    private static let fillColor = Color(white: 0.09)
+    private static let borderColor = Color(white: 1, opacity: 0.10)
 
     var body: some View {
-        let outline = TrackpadOutline(regions: regions.map(CGRect.init), screen: screen, screenRadius: screen == nil ? 0 : MacKeyboardView.displayCornerRadius - DeckLayout.margin)
-        outline
-            .fill(Color(uiColor: .tertiarySystemBackground))
-            // A faint grid of dots, so the surface reads as something to touch; under a finger they
-            // swell and brighten.
-            .overlay {
-                TimelineView(.animation(paused: glow.fingers.isEmpty)) { timeline in
-                    Canvas { context, size in
-                        draw(in: &context, size: size, now: timeline.date.timeIntervalSinceReferenceDate)
+        let screenRadius = MacKeyboardView.displayCornerRadius - DeckLayout.margin
+        let baseOutline = TrackpadOutline(
+            regions: regions.map(CGRect.init),
+            screen: screen,
+            screenRadius: screen == nil ? 0 : screenRadius
+        )
+        let grownOutline = grownRegions.map {
+            TrackpadOutline(
+                regions: $0.map(CGRect.init),
+                screen: grownScreen,
+                screenRadius: grownScreen == nil ? 0 : screenRadius
+            )
+        }
+        ZStack {
+            baseOutline.fill(Self.fillColor)
+            if let grownOutline, growth > 0 {
+                grownOutline.fill(Self.fillColor).opacity(growth)
+            }
+            // One GPU dot field serves the whole deck so growing over the keys or sliding the
+            // system keyboard aside never shifts the grid or drops active glows and ripples.
+            TrackpadFieldView(renderer: renderer, gridInset: gridInset, reducesMotion: reduceMotion)
+                .mask {
+                    ZStack {
+                        baseOutline.fill(.white)
+                        if let grownOutline, growth > 0 {
+                            grownOutline.fill(.white).opacity(growth)
+                        }
                     }
                 }
-                .clipShape(outline)
+            baseOutline.stroke(Self.borderColor, lineWidth: 0.5)
+                .opacity(grownOutline == nil ? 1 : 1 - growth)
+            if let grownOutline, growth > 0 {
+                grownOutline.stroke(Self.borderColor, lineWidth: 0.5)
+                    .opacity(growth)
             }
-            .overlay { outline.stroke(.separator, lineWidth: 0.5) }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Hosts ``TrackpadRenderer``'s Metal layer, matching its size and display scale to the deck.
+private struct TrackpadFieldView: UIViewRepresentable {
+    let renderer: TrackpadRenderer
+    let gridInset: CGFloat
+    let reducesMotion: Bool
+
+    func makeUIView(context: Context) -> SurfaceView {
+        SurfaceView()
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, now: TimeInterval) {
-        let spacing = 14.0
-        let lights = glow.fingers.values.compactMap { finger -> (CGPoint, Double)? in
-            let strength = finger.strength(at: now)
-            return strength > 0 ? (finger.location, strength) : nil
-        }
-        let reach = TrackpadGlow.reach
-        let area = regions.map(CGRect.init)
-        guard let first = area.first else { return }
-        let bounds = area.dropFirst().reduce(first) { $0.union($1) }
-        var unlit = Path()
-        var y = bounds.minY + spacing / 2
-        while y < bounds.maxY {
-            var x = bounds.minX + spacing / 2
-            while x < bounds.maxX {
-                defer { x += spacing }
-                guard area.contains(where: { $0.contains(CGPoint(x: x, y: y)) }) else { continue }
-                var lit = 0.0
-                for (point, strength) in lights {
-                    let distance = hypot(point.x - x, point.y - y)
-                    guard distance < reach else { continue }
-                    let t = 1 - distance / reach
-                    lit = max(lit, t * t * (3 - 2 * t) * strength)
-                }
-                let radius = 0.9 + 1.8 * lit
-                let dot = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
-                if lit > 0 {
-                    context.fill(Path(ellipseIn: dot), with: .color(.primary.opacity(0.12 * (1 - lit) + 0.9 * lit)))
-                } else {
-                    unlit.addEllipse(in: dot)
-                }
+    func updateUIView(_ view: SurfaceView, context: Context) {
+        view.configure(renderer: renderer, gridInset: gridInset, reducesMotion: reducesMotion)
+    }
+
+    static func dismantleUIView(_ view: SurfaceView, coordinator: ()) {
+        view.detach()
+    }
+
+    final class SurfaceView: UIView {
+        private var renderer: TrackpadRenderer?
+        private var gridInset: CGFloat = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            isOpaque = false
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+            registerForTraitChanges([UITraitDisplayScale.self]) { (self: SurfaceView, _) in
+                self.updateLayout()
             }
-            y += spacing
         }
-        context.fill(unlit, with: .color(.primary.opacity(0.12)))
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) is not used")
+        }
+
+        func configure(renderer: TrackpadRenderer, gridInset: CGFloat, reducesMotion: Bool) {
+            let needsAttach = self.renderer !== renderer || renderer.layer.superlayer !== layer
+            let insetChanged = self.gridInset != gridInset
+            self.renderer = renderer
+            self.gridInset = gridInset
+            renderer.setReducesMotion(reducesMotion)
+            if needsAttach {
+                renderer.layer.removeFromSuperlayer()
+                layer.addSublayer(renderer.layer)
+                renderer.setAttached(window != nil)
+                setNeedsLayout()
+            } else if insetChanged {
+                updateLayout()
+            }
+        }
+
+        func detach() {
+            if let renderer, renderer.layer.superlayer === layer {
+                renderer.setAttached(false)
+            }
+            renderer = nil
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let renderer else { return }
+            if window != nil {
+                if renderer.layer.superlayer !== layer {
+                    renderer.layer.removeFromSuperlayer()
+                    layer.addSublayer(renderer.layer)
+                }
+                renderer.setAttached(true)
+                updateLayout()
+            } else if renderer.layer.superlayer === layer {
+                renderer.setAttached(false)
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            updateLayout()
+        }
+
+        private func updateLayout() {
+            guard let renderer, bounds.width >= 1, bounds.height >= 1 else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            renderer.layer.frame = bounds
+            CATransaction.commit()
+
+            let scale = window?.screen.scale ?? max(traitCollection.displayScale, 1)
+            let maxFPS = window?.screen.maximumFramesPerSecond ?? 120
+            let insetX = min(gridInset, max(0, (bounds.width - 1) / 2))
+            let insetY = min(gridInset, max(0, (bounds.height - 1) / 2))
+            let gridRect = bounds.insetBy(dx: insetX, dy: insetY)
+            renderer.setLayout(
+                viewportSize: bounds.size,
+                gridRect: gridRect,
+                pixelsPerPoint: scale,
+                maximumFramesPerSecond: maxFPS
+            )
+        }
     }
 }
 
@@ -375,52 +481,6 @@ struct TrackpadOutline: Shape {
                 let a = distinct[(index + count - 1) % count], b = distinct[index], c = distinct[(index + 1) % count]
                 let turn = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
                 return abs(turn) > 0.5 ? b : nil
-            }
-        }
-    }
-}
-
-/// The fingers on the deck's trackpad, for the glow they leave in its dots. A finger that starts on
-/// the keys has none.
-@MainActor @Observable
-private final class TrackpadGlow {
-    struct Finger {
-        var location: CGPoint
-        var began: TimeInterval
-        var ended: TimeInterval?
-
-        func strength(at now: TimeInterval) -> Double {
-            let rise = min(1, max(0, (now - began) / TrackpadGlow.rise))
-            guard let ended else { return rise }
-            return rise * max(0, 1 - (now - ended) / TrackpadGlow.fade)
-        }
-    }
-
-    nonisolated static let reach = 64.0
-    nonisolated static let rise = 0.12
-    nonisolated static let fade = 0.4
-
-    private(set) var fingers: [Int: Finger] = [:]
-
-    func track(_ samples: [TouchSample], startingIn frames: [CGRect]) {
-        let now = Date.timeIntervalSinceReferenceDate
-        for sample in samples {
-            let point = CGPoint(x: sample.location.x, y: sample.location.y)
-            switch sample.phase {
-            case .began:
-                guard frames.contains(where: { $0.contains(point) }) else { continue }
-                fingers[sample.id] = Finger(location: point, began: now)
-            case .moved:
-                fingers[sample.id]?.location = point
-            case .ended, .cancelled:
-                guard fingers[sample.id] != nil else { continue }
-                fingers[sample.id]?.location = point
-                fingers[sample.id]?.ended = now
-                let id = sample.id
-                Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(Self.fade))
-                    if self?.fingers[id]?.ended != nil { self?.fingers[id] = nil }
-                }
             }
         }
     }

@@ -76,6 +76,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
         var role: Role
         var start: ViewPoint
         var last: ViewPoint
+        var lastRadius: Double
         var startTime: Double
         /// When it was put down, among the fingers that are down: keys go down in this order.
         var order: Int
@@ -158,7 +159,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
                 let trackpadFinger = isTrackpad(sample.location) || (hitTested && claimedWhileGrown)
                 guard trackpadFinger || (acceptsKeys && keys.contains(sample.location)) || hitTested else { continue }
                 let role: Role = trackpadFinger ? .trackpad : .pending(acceptsKeys ? key(at: sample.location) : nil)
-                fingers[sample.id] = Finger(role: role, start: sample.location, last: sample.location, startTime: sample.timestamp, order: nextOrder)
+                fingers[sample.id] = Finger(role: role, start: sample.location, last: sample.location, lastRadius: sample.majorRadius, startTime: sample.timestamp, order: nextOrder)
                 nextOrder += 1
                 if role == .trackpad { trackpad.append(sample) }
                 // fn and Caps Lock are held like a Mac keyboard's: down as the finger lands, up as it
@@ -173,6 +174,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
             case .moved:
                 guard var finger = fingers[sample.id] else { continue }
                 finger.last = sample.location
+                finger.lastRadius = sample.majorRadius
                 if sample.location.distance(to: finger.start) > tapSlop { finger.hasTravelled = true }
                 fingers[sample.id] = finger
                 moved.insert(sample.id)
@@ -337,7 +339,7 @@ struct DeckTouchRecognizer: Sendable, Hashable {
             default: continue
             }
             fingers[id]?.role = .trackpad
-            trackpad.append(TouchSample(id: id, phase: .began, location: finger.last, timestamp: time))
+            trackpad.append(TouchSample(id: id, phase: .began, location: finger.last, timestamp: time, majorRadius: finger.lastRadius))
         }
     }
 

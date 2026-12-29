@@ -122,6 +122,9 @@ public final class SessionModel: Identifiable {
     /// Draws the display shown on an attached monitor (External Only, Both Displays). Like
     /// ``renderer`` it belongs to the model, so the monitor's scene only attaches its layer.
     @ObservationIgnored public let externalRenderer = DisplayRenderer()
+    /// Draws the input deck's trackpad dot field. Views host its layer, and the deck's touch
+    /// recogniser feeds it the fingers that belong to the trackpad.
+    @ObservationIgnored public let trackpadRenderer = TrackpadRenderer()
     /// The display ``externalRenderer`` is consuming frames of.
     @ObservationIgnored private var externalShownDisplay: DisplayID?
     /// The monitor shows the device's picture while mirroring (where the system cannot mirror).
@@ -912,6 +915,7 @@ public final class SessionModel: Identifiable {
     private func close() {
         guard phase != .closed else { return }
         phase = .closed
+        trackpadRenderer.invalidate()
         bannerTask?.cancel()
         files.sessionEnded()
         savePreferences()
@@ -927,6 +931,7 @@ public final class SessionModel: Identifiable {
     public func sceneDidResignActive() {
         renderer.suspendDrawing()
         externalRenderer.suspendDrawing()
+        trackpadRenderer.suspendDrawing()
         isActive = false
         if sizerTask != nil {
             // A resize asked for just now waits too; the pane is looked at again on return.
@@ -943,6 +948,7 @@ public final class SessionModel: Identifiable {
         isActive = true
         renderer.resumeDrawing()
         externalRenderer.resumeDrawing()
+        trackpadRenderer.resumeDrawing()
         if paneChangedWhileInactive {
             paneChangedWhileInactive = false
             paneChanged()
@@ -956,6 +962,7 @@ public final class SessionModel: Identifiable {
         // Already stopped when the app resigned active; this covers a path that skipped that.
         renderer.suspendDrawing()
         externalRenderer.suspendDrawing()
+        trackpadRenderer.suspendDrawing()
         clipboard.setActive(false)
         guard let session else { return }
         setSuspended(true, session)
@@ -1885,7 +1892,9 @@ public final class SessionModel: Identifiable {
     private func apply(_ effects: [DeckTouchRecognizer.Effect]) {
         for effect in effects {
             switch effect {
-            case .trackpad(let samples): runTouches(samples, on: .deck)
+            case .trackpad(let samples):
+                trackpadRenderer.apply(Self.trackpadTouches(from: samples))
+                runTouches(samples, on: .deck)
             case .keyDown(let key): pressDeckKey(key)
             case .keyUp(let key): releaseDeckKey(key)
             case .modifierTapped(let key):
@@ -1905,6 +1914,24 @@ public final class SessionModel: Identifiable {
         // Touches the system took away let go of a held button, but not by the person's choice.
         if samples.contains(where: { $0.phase == .cancelled }) { fileDrags.inputWillBeReleased(everything: false) }
         run(on: surface) { interpreter, context in interpreter.handle(samples, context: &context) }
+    }
+
+    private static func trackpadTouches(from samples: [TouchSample]) -> [TrackpadTouch] {
+        samples.map { sample in
+            let phase: TrackpadTouch.Phase = switch sample.phase {
+            case .began: .began
+            case .moved: .moved
+            case .ended: .ended
+            case .cancelled: .cancelled
+            }
+            return TrackpadTouch(
+                id: sample.id,
+                phase: phase,
+                location: CGPoint(x: sample.location.x, y: sample.location.y),
+                timestamp: sample.timestamp,
+                size: TrackpadTouch.normalizedSize(majorRadius: sample.majorRadius)
+            )
+        }
     }
 
     /// What the deck under the finger shows: where its keys are and which parts of its surface beside
@@ -1941,6 +1968,7 @@ public final class SessionModel: Identifiable {
         for case .keyUp(let key) in keyUps { releaseDeckKey(key) }
         if uiState.deckTrackpadGrowth != 0 { uiState.deckTrackpadGrowth = 0 }
         if !uiState.deckPressedKeys.isEmpty { uiState.deckPressedKeys = [] }
+        trackpadRenderer.cancelAll()
         for surface in [TouchSurface.stage, .deck] {
             run(on: surface) { interpreter, context in interpreter.cancel(context: &context) }
         }
