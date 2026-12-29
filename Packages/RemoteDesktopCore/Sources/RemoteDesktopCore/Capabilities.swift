@@ -234,7 +234,7 @@ public protocol AudioOutput: Sendable {
 
 // MARK: - Displays
 
-public struct VirtualDisplayRequest: Sendable, Hashable, Codable {
+public struct VirtualDisplayRequest: Sendable, Hashable {
     /// Size in points. Pixel size is this multiplied by `scale`.
     public var pointSize: PixelSize
     /// 1 or 2.

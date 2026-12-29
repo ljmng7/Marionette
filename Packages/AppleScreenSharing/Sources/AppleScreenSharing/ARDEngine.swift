@@ -124,25 +124,17 @@ actor ARDEngine {
     private var awaitingPhysicalLayout = false
 
     /// Makes High Performance's displays like the Mac's own ones in `layout`, or, with none (the
-    /// Mac sent none in time), reuses remembered displays from `options.fallbackVirtualDisplays`
-    /// before falling back to a size any Mac shows well.
+    /// Mac sent none in time), at a size any Mac shows well.
     private func physicalLayoutArrived(_ layout: DisplayLayout?) {
         guard awaitingPhysicalLayout, let core else { return }
         awaitingPhysicalLayout = false
         let limit = max(1, core.serverInit.flags?.maximumVirtualDisplays ?? 1)
         var requests = layout.map { Self.requests(matching: $0, limit: limit) } ?? []
         if requests.isEmpty {
-            let fallback = Array(core.options.fallbackVirtualDisplays.filter { !$0.pointSize.isEmpty && $0.scale >= 1 }.prefix(limit))
-            if fallback.isEmpty {
-                core.note("the Mac did not say what its displays are; making one of 1440 × 900 points")
-                requests = [VirtualDisplayRequest(pointSize: PixelSize(width: 1440, height: 900))]
-            } else {
-                core.note("the Mac did not say what its displays are; using remembered displays: " + Self.describe(fallback))
-                requests = fallback
-            }
+            core.note("the Mac did not say what its displays are; making one of 1440 × 900 points")
+            requests = [VirtualDisplayRequest(pointSize: PixelSize(width: 1440, height: 900))]
         } else {
-            core.note("the Mac's displays: " + Self.describe(requests))
-            core.setObservedPhysicalDisplays(requests)
+            core.note("the Mac's displays: " + requests.map { "\($0.pointSize.width) × \($0.pointSize.height) pt @\($0.scale)x" }.joined(separator: ", "))
         }
         for index in requests.indices { requests[index].wantsHDR = core.options.wantsHDR }
         beginHighPerformance(requests: requests)
@@ -203,8 +195,6 @@ actor ARDEngine {
     private func sendOpeningDisplays() {
         guard var state = highPerformance, let core else { return }
         let modes = Array(repeating: VirtualDisplayMode.opening, count: state.offer.videos.count)
-        // The probed configuration was not taken up, so it should not be cached for future fallbacks.
-        core.setObservedPhysicalDisplays([])
         connection.send(ClientMessage.setDisplayConfiguration(modes, dynamic: false))
         core.note("asked for virtual displays at the opening size: " + Self.describe(modes))
         state.desired = modes
@@ -218,10 +208,6 @@ actor ARDEngine {
 
     private static func describe(_ modes: [VirtualDisplayMode]) -> String {
         modes.map { "\($0.pointWidth) × \($0.pointHeight) pt (\($0.pixelWidth) × \($0.pixelHeight) px\($0.isHDR ? ", HDR" : ""))" }.joined(separator: " and ")
-    }
-
-    private static func describe(_ requests: [VirtualDisplayRequest]) -> String {
-        requests.map { "\($0.pointSize.width) × \($0.pointSize.height) pt @\($0.scale)x" }.joined(separator: ", ")
     }
 
     /// How long Standard mode waits for a layout before going by the framebuffer's size.
@@ -607,15 +593,6 @@ actor ARDEngine {
 
         switch mode {
         case .standard:
-            if hasServerLayout,
-               !newLayout.flags.contains(.onVirtualDisplay),
-               newLayout.currentScreen == nil,
-               let limit = core.serverInit.flags?.maximumVirtualDisplays, limit > 0 {
-                let matched = Self.requests(matching: newLayout, limit: limit)
-                if !matched.isEmpty {
-                    core.setObservedPhysicalDisplays(matched)
-                }
-            }
             let size = PixelSize(width: newLayout.framebufferWidth, height: newLayout.framebufferHeight)
             guard size.width * size.height * 4 <= Framebuffer.byteBudget else {
                 throw ARDError.unsupported(String(localized: "the Mac's screens (\(size.width) × \(size.height) pixels) are too large for this device; choose one display", bundle: #bundle))

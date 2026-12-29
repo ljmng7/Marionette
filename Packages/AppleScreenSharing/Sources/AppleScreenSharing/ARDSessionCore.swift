@@ -355,19 +355,7 @@ final class ARDSessionCore: Sendable, InputSink {
     let transport: any TransportProvider
     let serverInit: ServerInit
     let options: SessionOptions
-    private let baseInfo: SessionInfo
-    /// The Mac's own physical displays as virtual-display requests, once observed while connecting.
-    /// Kept behind its own leaf lock because ``info`` is read while ``shared`` is held.
-    private let observedPhysicalDisplays = Mutex<[VirtualDisplayRequest]>([])
-    var info: SessionInfo {
-        var info = baseInfo
-        info.observedPhysicalDisplays = observedPhysicalDisplays.withLock { $0 }
-        return info
-    }
-
-    func setObservedPhysicalDisplays(_ displays: [VirtualDisplayRequest]) {
-        observedPhysicalDisplays.withLock { $0 = displays }
-    }
+    let info: SessionInfo
     /// How keys become keysyms: a Mac's own table, or plain X11 for other servers (wayshare).
     let keyStyle: X11Keysym.ModifierStyle
     /// Seals keys and pointer events; `nil` when they go as plain messages (no record layer, or a
@@ -412,7 +400,7 @@ final class ARDSessionCore: Sendable, InputSink {
         self.transport = transport
         self.serverInit = serverInit
         self.options = options
-        baseInfo = SessionInfo(
+        info = SessionInfo(
             backendID: AppleScreenSharingBackend.backendID,
             mode: mode,
             remoteName: serverInit.name,

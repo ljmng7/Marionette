@@ -63,9 +63,6 @@ public final class SimulatedSession: RemoteSession {
     /// Every set of virtual displays asked for through ``DisplayConfiguration``, in order.
     public var requestedDisplays: [[VirtualDisplayRequest]] { core.shared.withLock { $0.requestedDisplays } }
 
-    /// The options the session was started with.
-    public var connectOptions: SessionOptions { core.options }
-
     public var remoteClipboard: [ClipboardItem] { core.shared.withLock { $0.remoteClipboard } }
 
     /// Makes the simulated machine copy text, as if its user pressed Command-C.
@@ -205,8 +202,7 @@ final class SimulatedSessionCore: Sendable, InputSink {
             securityDescription: String(localized: "Simulated", bundle: #bundle),
             isTunnelled: isTunnelled,
             isEncrypted: scenario.encryptsSession,
-            isServerAuthenticated: scenario.provesServerIdentity,
-            observedPhysicalDisplays: scenario.observedPhysicalDisplays
+            isServerAuthenticated: scenario.provesServerIdentity
         )
         engine = SimulatedEngine()
     }

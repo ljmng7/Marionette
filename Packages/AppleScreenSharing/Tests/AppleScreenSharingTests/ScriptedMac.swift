@@ -228,9 +228,6 @@ final class ScriptedMac: Sendable {
         /// curtain requests as a real Mac does: curtained, the session leaves the console
         /// (`.onVirtualDisplay`, `.curtain`); lowered, it returns to a locked console.
         var standardLayoutFlags: DisplayLayout.Flags = [.onConsole]
-        /// Flags on the screen record of Standard mode's layout (`.main`, or with `.dynamicVirtual`
-        /// to play a Mac whose physical displays are currently offline behind another virtual one).
-        var standardScreenFlags: DisplayLayout.Screen.Flags = .main
         /// How often the Mac sends its heartbeat (status 4); a Mac sends one about every 2.1 s.
         /// `nil` for one that has gone quiet.
         var heartbeatInterval: Duration? = .seconds(2)
@@ -549,7 +546,7 @@ final class ScriptedMac: Sendable {
         payload.u32(77) // the screen's id
         for edge in [0, 0, options.height / 2, options.width / 2] { payload.i16(Int16(edge)) }
         for edge in [0, 0, options.height, options.width] { payload.i16(Int16(edge)) }
-        payload.u32(options.standardScreenFlags.rawValue)
+        payload.u32(DisplayLayout.Screen.Flags.main.rawValue)
         payload.zeros(16)
         var body = WireWriter()
         body.u16(UInt16(payload.data.count))

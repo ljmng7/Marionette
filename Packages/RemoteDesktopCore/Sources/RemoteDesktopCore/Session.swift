@@ -67,10 +67,6 @@ public struct SessionInfo: Sendable, Hashable {
     /// it is the computer the password belongs to. Logins that only protect the password in
     /// transit (Diffie-Hellman, VNC's challenge) prove nothing about the server.
     public var isServerAuthenticated: Bool
-    /// The remote machine's own physical displays as virtual-display requests, when the back end
-    /// observed them while connecting. Empty when the machine did not report physical displays or
-    /// none were probed.
-    public var observedPhysicalDisplays: [VirtualDisplayRequest]
 
     public init(
         backendID: String,
@@ -79,8 +75,7 @@ public struct SessionInfo: Sendable, Hashable {
         securityDescription: String,
         isTunnelled: Bool,
         isEncrypted: Bool = false,
-        isServerAuthenticated: Bool = false,
-        observedPhysicalDisplays: [VirtualDisplayRequest] = []
+        isServerAuthenticated: Bool = false
     ) {
         self.backendID = backendID
         self.mode = mode
@@ -89,7 +84,6 @@ public struct SessionInfo: Sendable, Hashable {
         self.isTunnelled = isTunnelled
         self.isEncrypted = isEncrypted
         self.isServerAuthenticated = isServerAuthenticated
-        self.observedPhysicalDisplays = observedPhysicalDisplays
     }
 }
 
@@ -145,12 +139,6 @@ public struct SessionOptions: Sendable, Hashable {
 
     public var mode: ModePreference
     public var displays: DisplayPreference
-    /// Virtual displays to use when ``displays`` asks for the remote machine's own screens in a
-    /// mode that makes virtual ones, and the machine does not report its physical displays in time
-    /// (for example while asleep or while a previous virtual display is still tearing down).
-    /// Ignored when the machine reports its own displays, and when empty the back end picks a
-    /// default.
-    public var fallbackVirtualDisplays: [VirtualDisplayRequest]
     public var quality: QualityPreset
     public var controlMode: ControlMode
     public var wantsAudio: Bool
@@ -172,7 +160,6 @@ public struct SessionOptions: Sendable, Hashable {
     public init(
         mode: ModePreference = .automatic,
         displays: DisplayPreference = .physical(.all),
-        fallbackVirtualDisplays: [VirtualDisplayRequest] = [],
         quality: QualityPreset = .adaptive,
         controlMode: ControlMode = .control,
         wantsAudio: Bool = true,
@@ -185,7 +172,6 @@ public struct SessionOptions: Sendable, Hashable {
         self.wantsHDR = wantsHDR
         self.mode = mode
         self.displays = displays
-        self.fallbackVirtualDisplays = fallbackVirtualDisplays
         self.quality = quality
         self.controlMode = controlMode
         self.wantsAudio = wantsAudio

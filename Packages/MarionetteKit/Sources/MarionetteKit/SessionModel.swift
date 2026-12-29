@@ -272,32 +272,6 @@ public final class SessionModel: Identifiable {
     }
 
     private var chosenDisplayKey: String { "session.display.\(computer.id.uuidString)" }
-
-    /// This computer's own physical displays as virtual-display requests, remembered from the last
-    /// session that observed them and reused when a later High Performance probe hears nothing in
-    /// time. Left unchanged when a session observes no physical displays.
-    private var rememberedPhysicalDisplays: [VirtualDisplayRequest] {
-        get {
-            guard let data = dependencies.defaults.data(forKey: rememberedPhysicalDisplaysKey),
-                  let decoded = try? JSONDecoder().decode([VirtualDisplayRequest].self, from: data)
-            else { return [] }
-            return decoded.filter { !$0.pointSize.isEmpty && $0.scale >= 1 }
-        }
-        set {
-            let normalized: [VirtualDisplayRequest] = newValue.compactMap { request in
-                guard !request.pointSize.isEmpty, request.scale >= 1 else { return nil }
-                var copy = request
-                copy.wantsHDR = false
-                return copy
-            }
-            guard !normalized.isEmpty, normalized != rememberedPhysicalDisplays,
-                  let data = try? JSONEncoder().encode(normalized)
-            else { return }
-            dependencies.defaults.set(data, forKey: rememberedPhysicalDisplaysKey)
-        }
-    }
-
-    private var rememberedPhysicalDisplaysKey: String { "session.physicalDisplays.\(computer.id.uuidString)" }
     @ObservationIgnored private var keyboardOverlap = 0.0
     @ObservationIgnored private var deckOverlap = 0.0
     @ObservationIgnored private var movesPicture = false
@@ -508,7 +482,6 @@ public final class SessionModel: Identifiable {
         }
         return SessionOptions(
             displays: displays,
-            fallbackVirtualDisplays: configuration.display == .remoteDisplays ? rememberedPhysicalDisplays : [],
             quality: quality,
             controlMode: configuration.observeOnly ? .observe : .control,
             wantsAudio: configuration.audioEnabled && configuration.allowsAudio,
@@ -598,9 +571,6 @@ public final class SessionModel: Identifiable {
         demotion = nil
         heldReconnect = nil
         noteDetectedProtocol(outcome)
-        if !computer.isDemo, !session.info.observedPhysicalDisplays.isEmpty {
-            rememberedPhysicalDisplays = session.info.observedPhysicalDisplays
-        }
         dependencies.repository?.recordConnection(id: computer.id, mode: session.info.mode, at: dependencies.clock.now)
         if session.info.isServerAuthenticated, computer.backendID == BackendID.appleScreenSharing,
            dependencies.repository?.record(id: computer.id) != nil {
